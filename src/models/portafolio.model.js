@@ -1,0 +1,100 @@
+import { query } from '../config/db.js';
+
+export const PortafolioModel = {
+    async findAll({ tatuadorId, estiloId, limit = 50, offset = 0 } = {}) {
+        let sql = `
+            SELECT 
+                p.id,
+                p.titulo,
+                p.descripcion,
+                p.imagen_url,
+                p.zona_cuerpo,
+                p.fecha_creacion,
+                u.id AS tatuador_id,
+                u.nombre AS tatuador_nombre,
+                e.id AS estilo_id,
+                e.nombre_estilo
+            FROM portafolio p
+            JOIN usuarios u ON p.tatuador_id = u.id
+            JOIN estilos e ON p.estilo_id = e.id
+            WHERE 1=1
+        `;
+        const params = [];
+        let paramCount = 1;
+
+        if (tatuadorId) {
+            sql += ` AND p.tatuador_id = $${paramCount}`;
+            params.push(tatuadorId);
+            paramCount++;
+        }
+
+        if (estiloId) {
+            sql += ` AND p.estilo_id = $${paramCount}`;
+            params.push(estiloId);
+            paramCount++;
+        }
+
+        sql += ` ORDER BY p.fecha_creacion DESC LIMIT $${paramCount} OFFSET $${paramCount + 1}`;
+        params.push(limit, offset);
+
+        const res = await query(sql, params);
+        return res.rows;
+    },
+
+    async findById(id) {
+        const sql = `
+            SELECT p.*, u.nombre AS tatuador_nombre, e.nombre_estilo
+            FROM portafolio p
+            JOIN usuarios u ON p.tatuador_id = u.id
+            JOIN estilos e ON p.estilo_id = e.id
+            WHERE p.id = $1;
+        `;
+        const res = await query(sql, [id]);
+        return res.rows[0] || null;
+    },
+
+    async create({ tatuador_id, estilo_id, titulo, descripcion, imagen_url, embedding_vectorial }) {
+        const sql = `
+            INSERT INTO portafolio (tatuador_id, estilo_id, titulo, descripcion, imagen_url, embedding_vectorial)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, tatuador_id, estilo_id, titulo, descripcion, imagen_url, fecha_creacion;
+        `;
+        const res = await query(sql, [
+            tatuador_id,
+            estilo_id,
+            titulo,
+            descripcion || null,
+            imagen_url,
+            embedding_vectorial || null,
+        ]);
+        return res.rows[0];
+    },
+
+    /**
+     * Búsqueda por similitud semántica/visual usando pgvector
+     * @param {Array<number>|string} embedding - Vector de 512 dimensiones
+     * @param {number} limit
+     */
+    async searchSimilar(embedding, limit = 4) {
+        const vectorStr = Array.isArray(embedding) ? `[${embedding.join(',')}]` : embedding;
+        const sql = `
+            SELECT 
+                p.id,
+                p.titulo,
+                p.descripcion,
+                p.imagen_url,
+                e.nombre_estilo,
+                u.nombre AS tatuador_nombre,
+                ROUND((1 - (p.embedding_vectorial <=> $1::vector))::numeric, 4) AS score_similitud
+            FROM portafolio p
+            JOIN estilos e ON p.estilo_id = e.id
+            JOIN usuarios u ON p.tatuador_id = u.id
+            WHERE p.embedding_vectorial IS NOT NULL
+            ORDER BY p.embedding_vectorial <=> $1::vector ASC
+            LIMIT $2;
+        `;
+        const res = await query(sql, [vectorStr, limit]);
+        return res.rows;
+    },
+};
+
