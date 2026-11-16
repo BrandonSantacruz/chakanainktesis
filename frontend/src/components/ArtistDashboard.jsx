@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { QuoteModal } from './QuoteModal.jsx';
 import { api } from '../services/api.js';
+import { getArtistAvatar, handleImageFallback, normalizeImagePath } from '../utils/imagePaths.js';
 
 export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) => {
   // Tatuador activo seleccionado para pruebas (Mateo o Valentina)
@@ -99,9 +100,10 @@ export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) 
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl overflow-hidden bg-dark-900 border-2 border-gold-500/40 shrink-0">
             <img
-              src={activeArtist?.avatar}
+              src={getArtistAvatar(activeArtist)}
               alt={activeArtist?.nombre}
               className="w-full h-full object-cover"
+              onError={handleImageFallback}
             />
           </div>
           <div>
@@ -229,9 +231,10 @@ export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) 
                     <div className="flex items-start gap-4 p-3 rounded-2xl bg-dark-950 border border-white/5 mb-4">
                       {req.imagen_referencia_url ? (
                         <img
-                          src={req.imagen_referencia_url}
+                          src={normalizeImagePath(req.imagen_referencia_url)}
                           alt="Referencia"
                           className="w-16 h-16 rounded-xl object-cover shrink-0"
+                          onError={handleImageFallback}
                         />
                       ) : (
                         <div className="w-16 h-16 rounded-xl bg-white/5 flex items-center justify-center text-zinc-500 text-[10px] shrink-0">

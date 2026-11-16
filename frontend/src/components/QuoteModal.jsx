@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, DollarSign, Clock, Layers, FileText, CheckCircle, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { handleImageFallback, normalizeImagePath } from '../utils/imagePaths.js';
 
 export const QuoteModal = ({ isOpen, onClose, request, onSubmitQuote }) => {
   const [precioEstimado, setPrecioEstimado] = useState(request?.precio_estimado || '300.00');
@@ -63,9 +64,10 @@ export const QuoteModal = ({ isOpen, onClose, request, onSubmitQuote }) => {
           {request.imagen_referencia_url ? (
             <div className="sm:w-36 h-36 rounded-xl overflow-hidden shrink-0 bg-dark-900 border border-white/10 relative group">
               <img
-                src={request.imagen_referencia_url}
+                src={normalizeImagePath(request.imagen_referencia_url)}
                 alt="Referencia"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                onError={handleImageFallback}
               />
             </div>
           ) : (

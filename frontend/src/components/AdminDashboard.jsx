@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { QuoteModal } from './QuoteModal.jsx';
 import { api } from '../services/api.js';
+import { getArtistAvatar, handleImageFallback, normalizeImagePath } from '../utils/imagePaths.js';
 
 export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPublic }) => {
   const [activeTab, setActiveTab] = useState('kpis'); // 'kpis' | 'solicitudes' | 'catalogo' | 'agendamiento'
@@ -376,10 +377,22 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
 
                       {/* IDEA Y ZONA */}
                       <td className="p-4 max-w-xs">
-                        <p className="line-clamp-2 text-zinc-300 text-xs">{req.descripcion_idea}</p>
-                        <span className="text-[11px] text-zinc-400 block mt-1">
-                          {req.zona_cuerpo} ({req.tamano_cm})
-                        </span>
+                        <div className="flex items-start gap-2">
+                          {req.imagen_referencia_url && (
+                            <img
+                              src={normalizeImagePath(req.imagen_referencia_url)}
+                              alt={`Referencia de ${req.nombre_cliente}`}
+                              className="w-12 h-12 rounded-lg object-cover shrink-0"
+                              onError={handleImageFallback}
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="line-clamp-2 text-zinc-300 text-xs">{req.descripcion_idea}</p>
+                            <span className="text-[11px] text-zinc-400 block mt-1">
+                              {req.zona_cuerpo} ({req.tamano_cm})
+                            </span>
+                          </div>
+                        </div>
                       </td>
 
                       {/* ESTILO */}
@@ -483,7 +496,7 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
               {artists.map((artist) => (
                 <div key={artist.id} className="p-4 rounded-2xl bg-dark-950 border border-white/5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <img src={artist.avatar} alt={artist.nombre} className="w-12 h-12 rounded-xl object-cover" />
+                    <img src={getArtistAvatar(artist)} alt={artist.nombre} className="w-12 h-12 rounded-xl object-cover" onError={handleImageFallback} />
                     <div>
                       <h4 className="text-sm font-bold text-white">{artist.nombre}</h4>
                       <span className="text-xs text-gold-400">{artist.especialidad}</span>
