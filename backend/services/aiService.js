@@ -2,7 +2,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { portfolioRepository } from '../repository/portfolioRepository.js';
 
 const HF_MODEL = 'openai/clip-vit-base-patch32';
-const HF_API_URL = `https://api-inference.huggingface.co/models/${HF_MODEL}`;
+const HF_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_MODEL}`;
 
 // ==============================================================================
 // 1. UTILIDADES VECTORIALES & MATEMÁTICAS
@@ -195,7 +195,7 @@ export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
     try {
         const genAI = new GoogleGenerativeAI(geminiKey);
         const model = genAI.getGenerativeModel({
-            model: 'gemini-3.8-flash',
+            model: 'gemini-2.5-flash',
             generationConfig: {
                 responseMimeType: 'application/json',
                 temperature: 0.1
@@ -357,7 +357,7 @@ export async function generateGeminiAdvisory({ topMatch, tamano, zonaCuerpo, des
 
     try {
         const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
         const prompt = `Eres un asesor de Chakana Ink. Recomienda este tatuaje encontrado:
 - Estilo: ${topMatch.nombre_estilo}
@@ -666,7 +666,7 @@ export async function recommendStylesAndArtists({
             tatuador_recomendado: tatuadorRecomendado,
             obras_similares_tatuador: top3ObrasSimilares,
             modelo_ia: HF_MODEL,
-            motor_generativo: 'google/gemini-3.8-flash'
+            motor_generativo: 'google/gemini-2.5-flash'
         },
         // Propiedades de acceso directo para máxima compatibilidad con frontend y tests
         resena_justificada: justificacionTecnica,
