@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { portfolioRepository } from '../repository/portfolioRepository.js';
+import { query } from '../config/db.js';
 
-const HF_MODEL = 'openai/clip-vit-base-patch32';
+const HF_MODEL = 'sentence-transformers/clip-ViT-B-32';
 const HF_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_MODEL}`;
 
 // ==============================================================================
@@ -125,7 +125,6 @@ function localGuardianValidator({ zona_cuerpo, descripcion }) {
     }
 
     // Regla a) Verificación de contradicción anatómica
-    // Identificar qué zonas menciona el texto
     const mentionedZones = [];
     for (const [zoneKey, keywords] of Object.entries(ZONE_KEYWORDS)) {
         for (const kw of keywords) {
@@ -138,7 +137,6 @@ function localGuardianValidator({ zona_cuerpo, descripcion }) {
     }
 
     if (mentionedZones.length > 0 && zone) {
-        // Verificar si alguna de las zonas mencionadas no coincide en absoluto con la zona seleccionada
         const matchesSelected = mentionedZones.some((mz) => zone.includes(mz));
         if (!matchesSelected) {
             const conflictingMention = mentionedZones[0];
@@ -158,16 +156,12 @@ function localGuardianValidator({ zona_cuerpo, descripcion }) {
 }
 
 /**
- * GUARDIÁN Y VALIDADOR (GEMINI FASE 1):
- * Antes de tocar la base de datos o CLIP, valida el input con Gemini en modo JSON estructurado.
- * Optimización de tokens: Si no hay descripción pero sí zona, resuelve inmediatamente con 0 tokens.
+ * GUARDIÁN Y VALIDADOR (GEMINI FASE 1)
  */
 export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
     const textInput = (descripcion || '').trim();
     const zoneInput = (zona_cuerpo || '').trim();
 
-    // Regla c: TOKEN OPTIMIZATION (0 TOKENS)
-    // Si la descripción está vacía pero hay zona seleccionada, es válido de inmediato sin invocar a Gemini
     if (!textInput && zoneInput) {
         return {
             isValid: true,
@@ -176,7 +170,6 @@ export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
         };
     }
 
-    // Si ambos están vacíos, no hay datos suficientes
     if (!textInput && !zoneInput) {
         return {
             isValid: false,
@@ -187,7 +180,6 @@ export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
 
     const geminiKey = process.env.GEMINI_API_KEY;
 
-    // Si la clave de Gemini no está configurada o es el placeholder de ejemplo, utilizar validador local estricto
     if (!geminiKey || geminiKey === 'your_gemini_api_key_here') {
         return localGuardianValidator({ zona_cuerpo: zoneInput, descripcion: textInput });
     }
@@ -234,79 +226,43 @@ Strict Rules:
 // 3. FASE 2: BÚSQUEDA MULTIMODAL (HUGGING FACE CLIP + PGVECTOR)
 // ==============================================================================
 
-/**
- * Obtiene embedding numérico mediante Hugging Face Inference API (modelo CLIP ViT-B/32)
- * Procesa buffers de imagen en base64 o texto descriptivo.
- */
 export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64, imageBuffer }) {
     const apiKey = process.env.HUGGINGFACE_API_KEY;
-
-    if (!apiKey || apiKey === 'hf_your_free_huggingface_api_token') {
-        const error = new Error('El servicio de embeddings CLIP no está configurado. Define HUGGINGFACE_API_KEY para analizar referencias.');
-        error.statusCode = 503;
-        throw error;
-    }
+    if (!apiKey || apiKey === 'hf_your_free_huggingface_api_token') return null;
 
     try {
-        let response;
-
-        if (imageBuffer || imageBase64 || imageUrl) {
-            let binaryData = imageBuffer;
-
-            if (!binaryData && imageBase64) {
-                const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-                binaryData = Buffer.from(cleanBase64, 'base64');
-            } else if (!binaryData && imageUrl) {
-                const imgRes = await fetch(imageUrl);
-                if (!imgRes.ok) {
-                    throw new Error(`No se pudo descargar la imagen desde: ${imageUrl}`);
-                }
-                binaryData = await imgRes.arrayBuffer();
-            }
-
-            response = await fetch(HF_API_URL, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    'Content-Type': 'application/octet-stream',
-                    'x-wait-for-model': 'true'
-                },
-                body: binaryData
-            });
-        } else if (text) {
-            response = await fetch(HF_API_URL, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    'Content-Type': 'application/json',
-                    'x-wait-for-model': 'true'
-                },
-                body: JSON.stringify({
-                    inputs: text,
-                    options: { wait_for_model: true }
-                })
-            });
-        } else {
-            throw new Error('Debe proporcionar al menos una imagen o un texto descriptivo.');
+        let binaryData = imageBuffer;
+        if (!binaryData && imageBase64) {
+            binaryData = Buffer.from(imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, ''), 'base64');
         }
-
-        if (!response.ok) {
-            const errorDetails = await response.text();
-            throw new Error(`Error en API Hugging Face (${response.status}): ${errorDetails}`);
+        if (!binaryData && imageUrl) {
+            const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(8000) });
+            if (!imageResponse.ok) return null;
+            binaryData = Buffer.from(await imageResponse.arrayBuffer());
         }
+        if (!binaryData && text) {
+            return null;
+        }
+        if (!binaryData) return null;
+
+        const response = await fetch(HF_API_URL, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/octet-stream'
+            },
+            body: binaryData,
+            signal: AbortSignal.timeout(12000)
+        });
+        if (!response.ok) return null;
 
         const data = await response.json();
-        let embedding = Array.isArray(data[0]) ? data[0] : data;
-
-        if (!Array.isArray(embedding) || typeof embedding[0] !== 'number') {
-            throw new Error('Hugging Face no devolvió un embedding CLIP válido.');
-        }
-
-        return embedding;
-    } catch (error) {
-        console.warn('⚠️ [aiService - CLIP] Error en Hugging Face API:', error.message);
-        error.statusCode = error.statusCode || 503;
-        throw error;
+        const embedding = Array.isArray(data?.[0]) ? data[0] : data;
+        return Array.isArray(embedding) && embedding.length && embedding.every(Number.isFinite)
+            ? embedding.map(Number)
+            : null;
+    } catch {
+        return null;
     }
 }
 
@@ -314,9 +270,6 @@ export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64,
 // 4. FASE 3: ASESOR ESTÉTICO (GEMINI FASE 2 - JUSTIFICACIÓN TÉCNICA)
 // ==============================================================================
 
-/**
- * Reseña técnica determinista de respaldo cuando Gemini API no está disponible
- */
 export function buildJustificationReview({ tatuadorNombre, estiloNombre, zonaCuerpo, score, tamano }) {
     const zonaTexto = zonaCuerpo ? `en ${zonaCuerpo.toLowerCase()}` : 'en la zona anatómica elegida';
     const percent = Math.round((score || 0.90) * 100);
@@ -337,11 +290,6 @@ export function buildJustificationReview({ tatuadorNombre, estiloNombre, zonaCue
     }
 }
 
-/**
- * ASESOR ESTÉTICO (GEMINI FASE 2):
- * Pasa los datos del Top 1 encontrado, el tamaño solicitado ({tamaño}) y la descripción a Gemini
- * para generar la Justificación Técnica concisa (máximo 3 líneas).
- */
 export async function generateGeminiAdvisory({ topMatch, tamano, zonaCuerpo, descripcion, imageBase64 }) {
     const geminiKey = process.env.GEMINI_API_KEY;
 
@@ -394,9 +342,6 @@ Tono profesional y artístico, máximo 3 líneas. No agregues saludos ni despedi
     });
 }
 
-/**
- * Alias compatible con interfaces previas
- */
 export async function generateGeminiTechnicalReview({ ideaText, tatuadorNombre, estiloNombre, zonaCuerpo, similitudScore }) {
     return generateGeminiAdvisory({
         topMatch: {
@@ -416,265 +361,302 @@ export async function generateGeminiTechnicalReview({ ideaText, tatuadorNombre, 
 // 5. PIPELINE PRINCIPAL DE IA (RUTEO AGÉNTICO HÍBRIDO CLIP + GEMINI)
 // ==============================================================================
 
-/**
- * SERVICIO DE IA HÍBRIDA & AGÉNTICA:
- * 1. FASE 1: Guardián y Validador (Gemini).
- * 2. FASE 2: Búsqueda Multimodal (CLIP + Neon pgvector) filtrando ESTRICTAMENTE por zona anatómica.
- * 3. FASE 3: Asesor Estético (Gemini).
- * 4. Retorna { success: true, match: [...], justificacion: "..." }
- */
+async function fetchActiveAiCatalog() {
+    const result = await query(`
+        SELECT
+            COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                    'id', e.id, 'nombre_estilo', e.nombre_estilo, 'descripcion', e.descripcion
+                ) ORDER BY e.nombre_estilo)
+                FROM estilos e WHERE e.activo = true
+            ), '[]'::jsonb) AS estilos,
+            COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                    'portafolio_id', p.id,
+                    'titulo', p.titulo,
+                    'descripcion', p.descripcion,
+                    'imagen_url', p.imagen_url,
+                    'zona_cuerpo', p.zona_cuerpo,
+                    'estilo_id', e.id,
+                    'nombre_estilo', e.nombre_estilo,
+                    'embedding_vectorial', p.embedding_vectorial::text,
+                    'tatuador_id', u.id,
+                    'tatuador_nombre', u.nombre,
+                    'biografia', u.biografia,
+                    'especialidad', COALESCE(especialidades.lista, e.nombre_estilo)
+                ) ORDER BY p.titulo)
+                FROM portafolio p
+                JOIN estilos e ON e.id = p.estilo_id AND e.activo = true
+                JOIN usuarios u ON u.id = p.tatuador_id AND u.activo = true
+                LEFT JOIN LATERAL (
+                    SELECT string_agg(DISTINCT es.nombre_estilo, ', ' ORDER BY es.nombre_estilo) AS lista
+                    FROM tatuadores_estilos te
+                    JOIN estilos es ON es.id = te.estilo_id AND es.activo = true
+                    WHERE te.tatuador_id = u.id
+                ) especialidades ON true
+            ), '[]'::jsonb) AS portafolio,
+            COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                    'id', u.id, 'nombre', u.nombre, 'biografia', u.biografia,
+                    'especialidad', COALESCE(especialidades.lista, ''), 'email', u.email
+                ) ORDER BY u.nombre)
+                FROM usuarios u
+                LEFT JOIN LATERAL (
+                    SELECT string_agg(DISTINCT e.nombre_estilo, ', ' ORDER BY e.nombre_estilo) AS lista
+                    FROM tatuadores_estilos te
+                    JOIN estilos e ON e.id = te.estilo_id AND e.activo = true
+                    WHERE te.tatuador_id = u.id
+                ) especialidades ON true
+                WHERE u.activo = true AND u.rol::text IN ('ADMIN', 'TATUADOR')
+            ), '[]'::jsonb) AS artistas
+    `);
+    const catalog = result.rows[0];
+    return {
+        styles: catalog?.estilos || [],
+        portfolio: catalog?.portafolio || [],
+        artists: catalog?.artistas || []
+    };
+}
+
+function extractJson(text) {
+    const clean = (text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    return JSON.parse(clean);
+}
+
+function fallbackCatalogMatch(catalog, zona, descripcion, imageVector = null) {
+    const normalized = (value) => (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const tokens = normalized(`${zona} ${descripcion}`).split(/[^a-z0-9]+/).filter((token) => token.length > 2);
+    const ranked = catalog.portfolio.map((piece) => {
+        let score = 0;
+        const text = normalized(`${piece.zona_cuerpo} ${piece.titulo} ${piece.descripcion} ${piece.nombre_estilo} ${piece.especialidad}`);
+        for (const token of tokens) if (text.includes(token)) score += token.length > 5 ? 2 : 1;
+        if (zona && normalized(piece.zona_cuerpo).includes(normalized(zona))) score += 8;
+        if (imageVector) {
+            try {
+                const vector = parseVector(piece.embedding_vectorial);
+                if (vector.length === imageVector.length) score += calculateCosineSimilarity(imageVector, vector) * 10;
+            } catch { /* no usable stored vector */ }
+        }
+        return { ...piece, similitud_score: Math.max(0, Math.min(1, score / 20)) };
+    }).sort((a, b) => b.similitud_score - a.similitud_score);
+    return ranked[0] || null;
+}
+
+function getZoneCategory(value) {
+    const zone = (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/antebrazo|forearm/.test(zone)) return 'antebrazo';
+    if (/pecho|pectoral|clavicul|seno/.test(zone)) return 'pecho';
+    if (/hombro|omoplato|shoulder/.test(zone)) return 'hombro';
+    if (/brazo|biceps|triceps|arm/.test(zone)) return 'brazo';
+    if (/costilla|torso|abdomen|flanco/.test(zone)) return 'torso';
+    if (/muslo|pierna|cuadriceps|thigh/.test(zone)) return 'pierna';
+    if (/pantorrilla|tobillo|gemelo|calf/.test(zone)) return 'pantorrilla';
+    if (/espalda|columna|lumbar|back/.test(zone)) return 'espalda';
+    if (/mano|muneca|dedo|palma|hand/.test(zone)) return 'mano';
+    if (/pie|empeine|planta|foot/.test(zone)) return 'pie';
+    if (/cuello|nuca|garganta|neck/.test(zone)) return 'cuello';
+    return null;
+}
+
+function filterCatalogByZone(portfolio, zone) {
+    if (!zone) return portfolio;
+    const normalize = (value) => (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    const exactZone = normalize(zone);
+    const exactMatches = portfolio.filter((piece) => {
+        const pieceZone = normalize(piece.zona_cuerpo);
+        return pieceZone === exactZone || pieceZone.includes(exactZone) || exactZone.includes(pieceZone);
+    });
+    if (exactMatches.length) return exactMatches;
+
+    const category = getZoneCategory(zone);
+    if (!category) return portfolio;
+    const subzone = /intern[oa]|extern[oa]/.exec(normalize(zone))?.[0];
+    return portfolio.filter((piece) => {
+        const pieceZone = normalize(piece.zona_cuerpo);
+        if (getZoneCategory(pieceZone) !== category) return false;
+        if (subzone && /intern[oa]|extern[oa]/.test(pieceZone)) return pieceZone.includes(subzone);
+        return true;
+    });
+}
+
+async function selectRecommendationWithGemini({ catalog, zona, descripcion, imageBase64, preferredPiece }) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return null;
+
+    const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
+        model: 'gemini-2.5-flash',
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
+    });
+    const candidates = catalog.portfolio.map(({ embedding_vectorial, ...piece }) => piece);
+    const prompt = `Eres asesor experto de Chakana Ink. Elige una obra EXISTENTE de la lista y devuelve solo JSON válido.
+Zona anatómica elegida: ${zona || 'no especificada'}
+Descripción exacta del cliente: ${descripcion || 'sin descripción'}
+${preferredPiece ? `Coincidencia CLIP preferida: ${JSON.stringify({ id: preferredPiece.portafolio_id, titulo: preferredPiece.titulo, estilo: preferredPiece.nombre_estilo, artista: preferredPiece.tatuador_nombre })}` : ''}
+Obras disponibles: ${JSON.stringify(candidates)}
+Artistas activos: ${JSON.stringify(catalog.artists)}
+Estilos activos: ${JSON.stringify(catalog.styles)}
+Selecciona la mejor obra disponible, con su artista y estilo. La justificación debe ser de 3 a 4 líneas breves, entusiastas y naturales, en español. Para imagen inicia naturalmente con "¡Excelente referencia!" e inspecciona la foto real: nombra sus motivos, peso de línea, técnica de sombreado, contraste y composición; explica específicamente por qué el artista y el estilo elegidos son ideales. No inventes detalles. Para texto explica cómo satisface la idea y la zona; para zona sola explica la adaptación anatómica.
+JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\\nlínea 4"}`;
+    const content = imageBase64
+        ? [
+            { inlineData: {
+                mimeType: imageBase64.match(/^data:(image\/[\w.+-]+);base64,/)?.[1] || 'image/jpeg',
+                data: imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, '')
+            } },
+            { text: prompt }
+        ]
+        : prompt;
+    const result = await model.generateContent(content);
+    return extractJson(result.response.text());
+}
+
 export async function recommendStylesAndArtists({
-    text,
-    descripcion,
-    texto,
-    imageUrl,
-    imagen_url,
-    imageBase64,
-    imagen_base64,
-    zona_cuerpo,
-    zona,
-    tamano_cm,
-    tamano,
-    tamaño,
-    topNStyles = 3
+    text, descripcion, texto, imageUrl, imagen_url, imageBase64, imagen_base64,
+    zona_cuerpo, zona, tamano_cm, tamano, tamaño, topNStyles = 3
 }) {
     const activeText = (descripcion || text || texto || '').trim();
     const activeZona = (zona_cuerpo || zona || '').trim();
     const activeTamano = (tamano_cm || tamano || tamaño || '12x8 cm').trim();
-    const activeImgB64 = imageBase64 || imagen_base64 || null;
-    const activeImgUrl = imageUrl || imagen_url || null;
+    const activeImage = imageBase64 || imagen_base64 || null;
+    const activeImageUrl = imageUrl || imagen_url || null;
 
-    // Validación mínima inicial si no se proveyó absolutamente nada
-    if (!activeText && !activeImgB64 && !activeImgUrl && !activeZona) {
-        const error = new Error('Por favor especifica los detalles de tu diseño en la descripción o sube una imagen de referencia antes de analizar con la IA.');
+    if (!activeText && !activeZona && !activeImage && !activeImageUrl) {
+        const error = new Error('Por favor especifica una zona, una descripción o sube una imagen para recomendar un tatuaje.');
         error.statusCode = 400;
         throw error;
     }
 
-    // --------------------------------------------------------------------------
-    // FASE 1: GUARDIÁN Y VALIDADOR (GEMINI)
-    // --------------------------------------------------------------------------
-    const guardian = await validateWithGeminiGuardian({
-        zona_cuerpo: activeZona,
-        descripcion: activeText,
-        imageBase64: activeImgB64
-    });
-
-    if (!guardian.isValid || guardian.hasContradiction) {
-        const error = new Error(guardian.errorMessage || 'Solicitud no válida para cotización de tatuaje.');
-        error.statusCode = 400;
-        error.isGuardianError = true;
-        error.hasContradiction = guardian.hasContradiction;
-        error.isValid = guardian.isValid;
+    let catalog;
+    try {
+        catalog = await fetchActiveAiCatalog();
+    } catch (cause) {
+        const error = new Error('No se pudo consultar el catálogo de tatuajes en PostgreSQL.');
+        error.statusCode = 503;
+        error.cause = cause;
+        throw error;
+    }
+    if (!catalog.styles.length || !catalog.portfolio.length || !catalog.artists.length) {
+        const error = new Error('El catálogo activo no contiene estilos, obras y artistas suficientes para recomendar.');
+        error.statusCode = 404;
         throw error;
     }
 
-    // --------------------------------------------------------------------------
-    // FASE 2: BÚSQUEDA MULTIMODAL (CLIP + NEON PGVECTOR)
-    // --------------------------------------------------------------------------
-    // A) Generar vector de consulta con CLIP según el input disponible
-    //    - imageBase64 → embedding visual (cada imagen produce un vector único)
-    //    - imageUrl    → descarga la imagen y genera embedding visual
-    //    - solo texto  → embedding semántico de texto (zona + descripción)
-    let queryVector;
-    if (activeImgB64) {
-        queryVector = await getEmbeddingFromHuggingFace({ imageBase64: activeImgB64 });
-    } else if (activeImgUrl) {
-        queryVector = await getEmbeddingFromHuggingFace({ imageUrl: activeImgUrl });
-    } else {
-        const textToEmbed = `${activeZona} ${activeText}`.trim() || activeZona || 'tatuaje andino';
-        queryVector = await getEmbeddingFromHuggingFace({ text: textToEmbed });
-    }
-
-    // B) RUTA PRIMARIA: Cosine Similarity nativa en Neon con pgvector (<=>)
-    //    Si la DB está disponible, Neon calcula la similitud a nivel SQL (más preciso y eficiente).
-    //    La función devuelve null si la DB está offline (señal para usar ruta en memoria).
-    let scoredPieces;
-    const pgResults = await portfolioRepository.searchByVector(queryVector, activeZona, 10);
-
-    if (pgResults !== null && pgResults.length > 0) {
-        // DB activa: filas ya vienen ordenadas por similitud cosenoidal descendente desde SQL
-        scoredPieces = pgResults.map((row) => ({
-            ...row,
-            // similitud_score viene como string desde pg; normalizar a número
-            similitud_score: parseFloat(parseFloat(row.similitud_score || 0.88).toFixed(4))
-        }));
-        console.log(`✅ [aiService - pgvector] Búsqueda vectorial en Neon: ${scoredPieces.length} resultados para zona "${activeZona}"`);
-    } else {
-        // RUTA DE RESPALDO: Catálogo en memoria + similitud cosenoidal en JavaScript
-        // Obtener catálogo estrictamente perteneciente a la zona anatómica
-        const catalogPieces = await portfolioRepository.getPortfolioByZone(activeZona);
-
-        if (!catalogPieces || catalogPieces.length === 0) {
-            const error = new Error('No tenemos obras registradas en esa zona aún.');
-            error.statusCode = 404;
+    if (activeText && activeZona && !activeImage) {
+        const guardian = localGuardianValidator({ zona_cuerpo: activeZona, descripcion: activeText });
+        if (guardian.hasContradiction || !guardian.isValid) {
+            const error = new Error(guardian.errorMessage || 'La descripción no coincide con la zona anatómica seleccionada.');
+            error.statusCode = 400;
+            error.isGuardianError = true;
             throw error;
         }
-
-        console.log(`⚠️ [aiService - memoria] Calculando similitud en memoria para ${catalogPieces.length} piezas de "${activeZona}"`);
-
-        scoredPieces = catalogPieces.map((piece) => {
-            let pieceVector = piece.embedding_vectorial;
-            if (!pieceVector || (Array.isArray(pieceVector) && pieceVector.length === 0)) {
-                // Sin embedding real: generar vector determinista con seed único por pieza
-                pieceVector = generateFallbackEmbedding(piece.titulo + ' ' + (piece.zona_cuerpo || ''), 512);
-            } else {
-                pieceVector = parseVector(pieceVector);
-            }
-
-            let score = 0.88;
-            try {
-                const rawSim = calculateCosineSimilarity(queryVector, pieceVector);
-                if (rawSim > 0.05) {
-                    score = parseFloat(rawSim.toFixed(4));
-                } else {
-                    // En modo fallback determinista con vectores sintéticos: escalar a rango legible
-                    const fallbackSim = 0.84 + parseFloat(((Math.abs(rawSim * 1000) % 0.12)).toFixed(4));
-                    score = parseFloat(fallbackSim.toFixed(4));
-                }
-            } catch {
-                score = 0.88;
-            }
-
-            return {
-                ...piece,
-                similitud_score: score
-            };
-        });
     }
 
-    // Garantizar orden de mayor a menor similitud
-    scoredPieces.sort((a, b) => b.similitud_score - a.similitud_score);
+    let imageVector = null;
+    if (activeImage) {
+        imageVector = await getEmbeddingFromHuggingFace({ imageBase64: activeImage });
+    }
 
-    // Obtener Top 1 (Mejor Match)
-    const bestPiece = scoredPieces[0];
-    const isStev = (bestPiece.tatuador_nombre || '').toLowerCase().includes('stev') ||
-                   bestPiece.tatuador_id === '22222222-2222-2222-2222-222222222222';
-    const avatar = isStev ? '/img/tatuadorstevblack.jpeg' : '/img/adtatuadorjosuink.jpeg';
+    const zonePortfolio = filterCatalogByZone(catalog.portfolio, activeZona);
+    const selectionCatalog = zonePortfolio.length
+        ? { ...catalog, portfolio: zonePortfolio }
+        : catalog;
+    const preferredPiece = imageVector
+        ? fallbackCatalogMatch(selectionCatalog, activeZona, activeText, imageVector)
+        : null;
+    let geminiChoice = null;
+    try {
+        geminiChoice = await selectRecommendationWithGemini({
+            catalog: selectionCatalog, zona: activeZona, descripcion: activeText,
+            imageBase64: activeImage, preferredPiece
+        });
+    } catch {
+        // Fallback silencioso a coincidencia de catálogo si Gemini falla
+    }
 
-    const top1Match = {
-        id: bestPiece.portafolio_id,
+    const geminiPiece = selectionCatalog.portfolio.find((piece) => piece.portafolio_id === geminiChoice?.obra_id || piece.id === geminiChoice?.obra_id);
+    const bestPiece = geminiPiece || preferredPiece || fallbackCatalogMatch(selectionCatalog, activeZona, activeText);
+    if (!bestPiece) {
+        const error = new Error('No hay obras activas que coincidan con la solicitud.');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const style = catalog.styles.find((item) => item.id === bestPiece.estilo_id) || {
+        id: bestPiece.estilo_id, nombre_estilo: bestPiece.nombre_estilo
+    };
+    const artist = catalog.artists.find((item) => item.id === bestPiece.tatuador_id) || {
+        id: bestPiece.tatuador_id, nombre: bestPiece.tatuador_nombre,
+        biografia: bestPiece.biografia, especialidad: bestPiece.especialidad
+    };
+    const artistAvatar = artist.nombre?.toLowerCase().includes('stev') ? '/img/tatuadorstevblack.jpeg' : '/img/adtatuadorjosuink.jpeg';
+    const justification = (geminiChoice?.justificacion || buildJustificationReview({
+        tatuadorNombre: artist.nombre, estiloNombre: style.nombre_estilo,
+        zonaCuerpo: activeZona || bestPiece.zona_cuerpo, score: bestPiece.similitud_score || 0.9,
+        tamano: activeTamano
+    })).trim();
+
+    const topMatch = {
+        id: bestPiece.portafolio_id || bestPiece.id,
         titulo: bestPiece.titulo,
         descripcion: bestPiece.descripcion,
         imagen_url: bestPiece.imagen_url,
         zona_cuerpo: bestPiece.zona_cuerpo || activeZona,
-        estilo_id: bestPiece.estilo_id,
-        nombre_estilo: bestPiece.nombre_estilo,
-        tatuador_id: bestPiece.tatuador_id,
-        tatuador_nombre: bestPiece.tatuador_nombre || (isStev ? 'Stev Black' : 'Josué Ink'),
-        tatuador_avatar: avatar,
-        similitud_score: bestPiece.similitud_score
+        estilo_id: style.id,
+        nombre_estilo: style.nombre_estilo,
+        tatuador_id: artist.id,
+        tatuador_nombre: artist.nombre,
+        tatuador_avatar: artistAvatar,
+        similitud_score: bestPiece.similitud_score || 0.9
     };
-
-    // Agrupación para estilos (compatibilidad con frontend y tests existentes)
-    const stylesMap = new Map();
-    for (const piece of scoredPieces) {
-        if (!stylesMap.has(piece.estilo_id)) {
-            stylesMap.set(piece.estilo_id, {
-                estilo_id: piece.estilo_id,
-                nombre_estilo: piece.nombre_estilo,
-                scores: [],
-                obras: [],
-                tatuadores_count: {}
-            });
-        }
-
-        const entry = stylesMap.get(piece.estilo_id);
-        entry.scores.push(piece.similitud_score);
-        entry.obras.push({
-            id: piece.portafolio_id,
-            titulo: piece.titulo,
-            imagen_url: piece.imagen_url,
-            zona_cuerpo: piece.zona_cuerpo,
-            tatuador_id: piece.tatuador_id,
-            tatuador_nombre: piece.tatuador_nombre,
-            score: piece.similitud_score
-        });
-
-        entry.tatuadores_count[piece.tatuador_id] = (entry.tatuadores_count[piece.tatuador_id] || 0) + 1;
-    }
-
-    const rankedStyles = Array.from(stylesMap.values()).map((item) => {
-        const maxScore = Math.max(...item.scores);
-        const avgScore = item.scores.reduce((sum, val) => sum + val, 0) / item.scores.length;
-        const combinedAffinity = parseFloat((maxScore * 0.7 + avgScore * 0.3).toFixed(4));
-
-        return {
-            estilo_id: item.estilo_id,
-            nombre_estilo: item.nombre_estilo,
-            afinidad_score: combinedAffinity,
-            similitud_maxima: parseFloat(maxScore.toFixed(4)),
-            obras_coincidentes: item.obras.length,
-            tatuadores_trabajos: item.tatuadores_count,
-            mejor_obra: item.obras[0]
-        };
-    });
-
-    rankedStyles.sort((a, b) => b.afinidad_score - a.afinidad_score);
-    const top3Estilos = rankedStyles.slice(0, topNStyles);
-
-    const top3ObrasSimilares = scoredPieces.slice(0, 3).map((p) => ({
-        id: p.portafolio_id,
-        titulo: p.titulo,
-        descripcion: p.descripcion,
-        imagen_url: p.imagen_url,
-        estilo_nombre: p.nombre_estilo,
-        zona_cuerpo: p.zona_cuerpo,
-        similitud_score: p.similitud_score
+    const recommendedArtist = {
+        tatuador_id: artist.id,
+        nombre: artist.nombre,
+        avatar: artistAvatar,
+        foto_url: artist.foto_url || artistAvatar,
+        biografia: artist.biografia,
+        estilo_especialidad: artist.especialidad || style.nombre_estilo,
+        especialidad: artist.especialidad || style.nombre_estilo
+    };
+    const obraReferencia = {
+        id: topMatch.id,
+        titulo: topMatch.titulo,
+        descripcion: topMatch.descripcion,
+        imagen_url: topMatch.imagen_url,
+        zona_cuerpo: topMatch.zona_cuerpo,
+        estilo_id: style.id,
+        nombre_estilo: style.nombre_estilo,
+        tatuador_id: artist.id,
+        tatuador_nombre: artist.nombre,
+        similitud_score: topMatch.similitud_score
+    };
+    const topStyles = [{ estilo_id: style.id, nombre_estilo: style.nombre_estilo, afinidad_score: topMatch.similitud_score }];
+    const zoneWorks = zonePortfolio.length ? zonePortfolio : catalog.portfolio;
+    const similarWorks = zoneWorks.map((piece) => ({
+        id: piece.portafolio_id, titulo: piece.titulo, descripcion: piece.descripcion,
+        imagen_url: piece.imagen_url, estilo_nombre: piece.nombre_estilo,
+        estilo_id: piece.estilo_id, tatuador_id: piece.tatuador_id,
+        tatuador_nombre: piece.tatuador_nombre, zona_cuerpo: piece.zona_cuerpo,
+        similitud_score: piece.portafolio_id === topMatch.id ? topMatch.similitud_score : 0.75,
+        es_top_match: piece.portafolio_id === topMatch.id
     }));
 
-    const tatuadorRecomendado = {
-        tatuador_id: top1Match.tatuador_id,
-        nombre: top1Match.tatuador_nombre,
-        avatar,
-        email: isStev ? 'stev.black@chakanaink.com' : 'josue.ink@chakanaink.com',
-        telefono: isStev ? '+593 99 577 6438' : '+593 98 155 6677',
-        estilo_especialidad: top1Match.nombre_estilo,
-        total_obras_en_estilo: 1,
-        score_obra_destacada: top1Match.similitud_score,
-        obras_similares: top3ObrasSimilares,
-        obra_referencia: {
-            id: top1Match.id,
-            titulo: top1Match.titulo,
-            imagen_url: top1Match.imagen_url
-        }
+    const data = {
+        estilo_recomendado: style.nombre_estilo,
+        estilo_id: style.id,
+        tatuador_recomendado: recommendedArtist,
+        tatuador_id: artist.id,
+        obra_referencia: obraReferencia,
+        justificacion: justification,
+        match: [topMatch],
+        justificacion_ia: justification,
+        resena_justificada: justification,
+        top_3_estilos: topStyles,
+        obras_similares_tatuador: similarWorks,
+        obras_zona: similarWorks,
+        modelo_ia: activeImage ? HF_MODEL : null,
+        motor_generativo: 'google/gemini-2.5-flash'
     };
-
-    // --------------------------------------------------------------------------
-    // FASE 3: ASESOR ESTÉTICO (GEMINI FASE 2)
-    // --------------------------------------------------------------------------
-    const justificacionTecnica = await generateGeminiAdvisory({
-        topMatch: top1Match,
-        tamano: activeTamano,
-        zonaCuerpo: activeZona,
-        descripcion: activeText
-    });
-
-    // --------------------------------------------------------------------------
-    // RETORNO DEL PAYLOAD (ESTRICTO Y COMPATIBLE)
-    // --------------------------------------------------------------------------
-    return {
-        success: true,
-        match: [top1Match],
-        justificacion: justificacionTecnica,
-        data: {
-            match: [top1Match],
-            justificacion: justificacionTecnica,
-            resena_justificada: justificacionTecnica,
-            justificacion_ia: justificacionTecnica,
-            top_3_estilos: top3Estilos,
-            tatuador_recomendado: tatuadorRecomendado,
-            obras_similares_tatuador: top3ObrasSimilares,
-            modelo_ia: HF_MODEL,
-            motor_generativo: 'google/gemini-2.5-flash'
-        },
-        // Propiedades de acceso directo para máxima compatibilidad con frontend y tests
-        resena_justificada: justificacionTecnica,
-        justificacion_ia: justificacionTecnica,
-        top_3_estilos: top3Estilos,
-        tatuador_recomendado: tatuadorRecomendado,
-        obras_similares_tatuador: top3ObrasSimilares
-    };
+    return { success: true, ...data, justificacion: justification, data };
 }
 
 export default {
