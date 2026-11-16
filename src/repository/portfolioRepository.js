@@ -194,6 +194,58 @@ export const portfolioRepository = {
     },
 
     /**
+     * Búsqueda vectorial nativa con pgvector Cosine Similarity (<=>).
+     * Usar cuando la DB está disponible y se dispone de un vector de embedding real o de respaldo.
+     *
+     * @param {number[]} vectorArray - Vector de embedding (512 dimensiones float)
+     * @param {string} zonaCuerpo - Zona corporal para filtrar (ej: 'Antebrazo interno')
+     * @param {number} [limit=10] - Número máximo de resultados
+     * @returns {Promise<Array|null>} Filas ordenadas por similitud descendente, o null si DB offline
+     */
+    async searchByVector(vectorArray, zonaCuerpo, limit = 10) {
+        if (!vectorArray || !Array.isArray(vectorArray) || vectorArray.length === 0) {
+            return null;
+        }
+
+        // Convertir el array JS en el formato de cadena que acepta pgvector: '[0.1,0.2,...]'
+        const vectorLiteral = `[${vectorArray.join(',')}]`;
+        const normalizedZone = `%${(zonaCuerpo || '').trim()}%`;
+
+        const sql = `
+            SELECT
+                p.id AS portafolio_id,
+                p.titulo,
+                p.descripcion,
+                p.imagen_url,
+                p.embedding_vectorial,
+                p.zona_cuerpo,
+                e.id AS estilo_id,
+                e.nombre_estilo,
+                p.tatuador_id,
+                u.nombre AS tatuador_nombre,
+                1 - (p.embedding_vectorial <=> $1::vector) AS similitud_score
+            FROM portafolio p
+            JOIN estilos e ON p.estilo_id = e.id
+            JOIN usuarios u ON p.tatuador_id = u.id
+            WHERE LOWER(p.zona_cuerpo) LIKE LOWER($2)
+              AND p.embedding_vectorial IS NOT NULL
+            ORDER BY p.embedding_vectorial <=> $1::vector
+            LIMIT $3;
+        `;
+
+        try {
+            const res = await query(sql, [vectorLiteral, normalizedZone, limit]);
+            if (res && res.rows && res.rows.length > 0) {
+                return res.rows;
+            }
+            return [];
+        } catch (dbError) {
+            console.warn('⚠️ [portfolioRepository.searchByVector] DB no disponible, usando similitud en memoria:', dbError.message);
+            return null; // null indica al servicio que debe calcular similitud en memoria
+        }
+    },
+
+    /**
      * Consulta el catálogo completo únicamente cuando se requiera sin filtro anatómico
      */
     async getAllPortfolio() {

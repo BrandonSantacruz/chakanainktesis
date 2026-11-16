@@ -33,6 +33,9 @@ function validarContacto(val) {
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) => {
+  const savedForm = (() => {
+    try { return JSON.parse(sessionStorage.getItem('chakana.quoteForm') || 'null'); } catch { return null; }
+  })();
   const [formData, setFormData] = useState({
     nombre_cliente: '',
     contacto_cliente: '',
@@ -42,6 +45,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     imagen_referencia_url: '',
     estilo_sugerido_id: '',
     tatuador_sugerido_id: '',
+    ...savedForm?.formData,
   });
 
   // Errores inline por campo
@@ -50,8 +54,8 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     contacto_cliente: null,
   });
 
-  const [imagePreview, setImagePreview] = useState(null);
-  const [imageBase64, setImageBase64]   = useState(null);
+  const [imagePreview, setImagePreview] = useState(savedForm?.imageBase64 || savedForm?.imagePreview || null);
+  const [imageBase64, setImageBase64]   = useState(savedForm?.imageBase64 || null);
   const fileInputRef                    = useRef(null);
 
   // Estados IA
@@ -76,6 +80,12 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   useEffect(() => {
     return () => { if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current); };
   }, []);
+
+  useEffect(() => {
+    try { sessionStorage.setItem('chakana.quoteForm', JSON.stringify({ formData, imageBase64, imagePreview })); } catch (error) {
+      console.warn('No se pudo persistir el formulario de cotización en esta sesión:', error);
+    }
+  }, [formData, imageBase64, imagePreview]);
 
   // Prerellenado desde portafolio / artistas
   useEffect(() => {

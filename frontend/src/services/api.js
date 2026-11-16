@@ -5,7 +5,11 @@ import {
   MOCK_TRACKED_SOLICITUD
 } from '../data/initialData.js';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+// Base URL explícita dirigida al backend de Express (Puerto 4000)
+const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (typeof process !== 'undefined' ? process.env : {});
+const BACKEND_URL = (env?.VITE_BACKEND_URL || env?.BACKEND_URL || 'http://localhost:4000').replace(/\/+$/, '');
+const API_BASE_URL = env?.VITE_API_BASE_URL || `${BACKEND_URL}/api/v1`;
+const AI_RECOMMEND_URL = `${BACKEND_URL}/api/ai/recommend`;
 
 export const api = {
   /**
@@ -54,12 +58,12 @@ export const api = {
    * Consulta al servicio de IA CLIP para recomendar estilo y tatuador
    */
   async getAIRecommendation({ descripcion, imagen_url, imagen_base64, zona_cuerpo }) {
-    if (!descripcion?.trim() && !imagen_url && !imagen_base64) {
-      throw new Error('Por favor especifica los detalles de tu diseño en la descripción o sube una imagen de referencia antes de analizar con la IA.');
+    if (!descripcion?.trim() && !imagen_url && !imagen_base64 && !zona_cuerpo) {
+      throw new Error('Por favor selecciona una zona del cuerpo o especifica tu diseño antes de analizar con la IA.');
     }
 
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/recomendar`, {
+      const res = await fetch(AI_RECOMMEND_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -72,296 +76,38 @@ export const api = {
 
       if (!res.ok) {
         const errorJson = await res.json().catch(() => null);
-        if (res.status === 400) {
-          throw new Error(errorJson?.message || 'Por favor especifica los detalles de tu diseño en la descripción o sube una imagen de referencia antes de analizar con la IA.');
-        }
-        throw new Error(errorJson?.message || 'Error en el servicio de IA');
+        throw new Error(errorJson?.message || errorJson?.errorMessage || 'Error en el servicio de IA');
       }
       const json = await res.json();
-      const rec = json.data;
+      let rec = json.data;
+
+      if (!rec && json.match) {
+        rec = {
+          match: json.match,
+          justificacion: json.justificacion,
+          justificacion_ia: json.justificacion,
+          resena_justificada: json.justificacion,
+          tatuador_recomendado: {
+            nombre: json.match[0]?.tatuador_nombre,
+            avatar: json.match[0]?.tatuador_avatar,
+            estilo_especialidad: json.match[0]?.nombre_estilo,
+          },
+          top_3_estilos: [
+            { nombre_estilo: json.match[0]?.nombre_estilo, afinidad_score: json.match[0]?.similitud_score || 0.95 }
+          ],
+          obras_similares_tatuador: json.match
+        };
+      }
       if (rec && rec.tatuador_recomendado) {
         const isStev = rec.tatuador_recomendado?.nombre?.toLowerCase().includes('stev') ||
                        rec.tatuador_recomendado?.tatuador_id === '22222222-2222-2222-2222-222222222222';
-        rec.tatuador_recomendado.avatar = isStev ? '/img/tatuadorstevblack.jpeg' : '/img/adtatuadorjosuink.jpeg';
+        rec.tatuador_recomendado.avatar = rec.tatuador_recomendado.foto_url || rec.tatuador_recomendado.avatar ||
+          (isStev ? '/img/tatuadorstevblack.jpeg' : '/img/adtatuadorjosuink.jpeg');
 
-        if (!rec.resena_justificada) {
-          const estilo = rec.top_3_estilos?.[0]?.nombre_estilo || 'Neotradicional';
-          const zonaTxt = zona_cuerpo ? `para ${zona_cuerpo.toLowerCase()}` : 'para tu pieza';
-          rec.resena_justificada = isStev
-            ? `Te sugerimos a Stev Black debido a su dominio en la técnica ${estilo} y contraste de sombras en composiciones anatómicas ${zonaTxt}. Su portafolio cuenta con piezas destacadas con alta coincidencia estética.`
-            : `Te sugerimos a Josue Ink debido a su sobresaliente destreza en la técnica ${estilo}, logrando degradados fotográficos y trazos finos ideales ${zonaTxt}.`;
-          rec.justificacion_ia = rec.resena_justificada;
-        }
       }
       return rec;
     } catch (err) {
-      if (err.message && err.message.includes('Por favor especifica')) {
-        throw err;
-      }
-      console.warn('Backend IA no disponible o en fallback local:', err.message);
-
-      // Simulación heurística dinámica con catálogo local (/img/)
-      // La zona del cuerpo es un parámetro contextual; NO asigna rígidamente al tatuador.
-      const descLower = (descripcion || '').toLowerCase();
-      const zonaClean = zona_cuerpo ? zona_cuerpo.toLowerCase() : 'la zona anatómica elegida';
-
-      // 1. Detección de Estilo en base al contenido estético (descripción e imagen)
-      let estiloSugerido = 'Neotradicional';
-      let estiloId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-      let score = 91;
-      let isStev = true;
-
-      // Ponderación de estilos según palabras clave estéticas
-      const isFineLine = descLower.includes('fina') ||
-                         descLower.includes('line') ||
-                         descLower.includes('delicado') ||
-                         descLower.includes('botan') ||
-                         descLower.includes('flor') ||
-                         descLower.includes('micro') ||
-                         descLower.includes('minimal') ||
-                         descLower.includes('1rl') ||
-                         descLower.includes('sutil');
-
-      const isRealism = descLower.includes('realis') ||
-                        descLower.includes('retrato') ||
-                        descLower.includes('rostro') ||
-                        descLower.includes('fotograf') ||
-                        descLower.includes('estatua') ||
-                        descLower.includes('escultura') ||
-                        descLower.includes('sombras') ||
-                        descLower.includes('greywash') ||
-                        descLower.includes('animal') ||
-                        descLower.includes('jaguar') ||
-                        descLower.includes('ojos');
-
-      const isBlackwork = descLower.includes('negro') ||
-                          descLower.includes('black') ||
-                          descLower.includes('geometr') ||
-                          descLower.includes('sagrada') ||
-                          descLower.includes('puntillismo') ||
-                          descLower.includes('dotwork') ||
-                          descLower.includes('solido') ||
-                          descLower.includes('sólido') ||
-                          descLower.includes('chakana') ||
-                          descLower.includes('trama') ||
-                          descLower.includes('tribal');
-
-      const isNeotrad = descLower.includes('color') ||
-                        descLower.includes('neotrad') ||
-                        descLower.includes('tradicional') ||
-                        descLower.includes('serpiente') ||
-                        descLower.includes('amaru') ||
-                        descLower.includes('máscara') ||
-                        descLower.includes('mascara') ||
-                        descLower.includes('ilustr');
-
-      if (isFineLine) {
-        estiloSugerido = 'Fine Line';
-        estiloId = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
-        score = 94;
-        isStev = false; // Josue Ink
-      } else if (isRealism) {
-        estiloSugerido = 'Realismo';
-        estiloId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-        score = 92;
-        isStev = false; // Josue Ink
-      } else if (isBlackwork) {
-        estiloSugerido = 'Blackwork';
-        estiloId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
-        score = 93;
-        isStev = true; // Stev Black
-      } else if (isNeotrad) {
-        estiloSugerido = 'Neotradicional';
-        estiloId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-        score = 95;
-        isStev = true; // Stev Black
-      } else {
-        // Si no hay texto explicito aún, generar balance según estética general
-        if (descLower.includes('josue') || descLower.includes('josué')) {
-          isStev = false;
-          estiloSugerido = 'Realismo';
-          estiloId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-          score = 90;
-        } else if (descLower.includes('stev') || descLower.includes('steve')) {
-          isStev = true;
-          estiloSugerido = 'Neotradicional';
-          estiloId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-          score = 92;
-        } else {
-          // Alternancia orgánica basada en la descripción o referencia
-          const hash = (descripcion || imagen_url || imagen_base64 || 'default').length;
-          isStev = hash % 2 === 0;
-          if (isStev) {
-            estiloSugerido = 'Neotradicional';
-            estiloId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-            score = 91;
-          } else {
-            estiloSugerido = 'Realismo';
-            estiloId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
-            score = 90;
-          }
-        }
-      }
-
-      const tatuadorId = isStev ? '22222222-2222-2222-2222-222222222222' : '33333333-3333-3333-3333-333333333333';
-      const tatuadorNombre = isStev ? 'Stev Black' : 'Josue Ink';
-      const tatuadorAvatar = isStev ? '/img/tatuadorstevblack.jpeg' : '/img/adtatuadorjosuink.jpeg';
-
-      // 10 Obras oficiales en /img/
-      const allLocalWorks = [
-        {
-          id: 'e1111111-1111-1111-1111-111111111111',
-          tatuador_id: '22222222-2222-2222-2222-222222222222',
-          tatuador_nombre: 'Stev Black',
-          titulo: 'Composición Mística Antebrazo',
-          imagen_url: '/img/antebrazointerno1.jpeg',
-          estilo_nombre: 'Blackwork',
-          zona_cuerpo: 'Antebrazo interno',
-          similitud_score: isStev && estiloSugerido === 'Blackwork' ? 0.95 : 0.86
-        },
-        {
-          id: 'e2222222-2222-2222-2222-222222222222',
-          tatuador_id: '22222222-2222-2222-2222-222222222222',
-          tatuador_nombre: 'Stev Black',
-          titulo: 'Guardián Neotradicional',
-          imagen_url: '/img/antebrazoexterno1.jpeg',
-          estilo_nombre: 'Neotradicional',
-          zona_cuerpo: 'Antebrazo externo',
-          similitud_score: isStev && estiloSugerido === 'Neotradicional' ? 0.94 : 0.88
-        },
-        {
-          id: 'e3333333-3333-3333-3333-333333333333',
-          tatuador_id: '22222222-2222-2222-2222-222222222222',
-          tatuador_nombre: 'Stev Black',
-          titulo: 'Geometría Sagrada Exterior',
-          imagen_url: '/img/antebrazoexterno2.jpeg',
-          estilo_nombre: 'Blackwork',
-          zona_cuerpo: 'Antebrazo externo',
-          similitud_score: isStev && estiloSugerido === 'Blackwork' ? 0.92 : 0.84
-        },
-        {
-          id: 'e4444444-4444-4444-4444-444444444444',
-          tatuador_id: '22222222-2222-2222-2222-222222222222',
-          tatuador_nombre: 'Stev Black',
-          titulo: 'Fuerza Ancestral en Brazo Superior',
-          imagen_url: '/img/brazosuperior-tricep.jpeg',
-          estilo_nombre: 'Neotradicional',
-          zona_cuerpo: 'Brazo superior / Bíceps/Tríceps',
-          similitud_score: isStev && estiloSugerido === 'Neotradicional' ? 0.91 : 0.85
-        },
-        {
-          id: 'e5555555-5555-5555-5555-555555555555',
-          tatuador_id: '22222222-2222-2222-2222-222222222222',
-          tatuador_nombre: 'Stev Black',
-          titulo: 'Pectoral y Clavícula Ritual',
-          imagen_url: '/img/pecho-clavicula1.jpeg',
-          estilo_nombre: 'Blackwork',
-          zona_cuerpo: 'Pecho / Clavícula',
-          similitud_score: isStev && estiloSugerido === 'Blackwork' ? 0.90 : 0.83
-        },
-        {
-          id: 'e6666666-6666-6666-6666-666666666666',
-          tatuador_id: '33333333-3333-3333-3333-333333333333',
-          tatuador_nombre: 'Josue Ink',
-          titulo: 'Alas en Hombro y Omóplato',
-          imagen_url: '/img/hombro-omoplato1.jpeg',
-          estilo_nombre: 'Realismo',
-          zona_cuerpo: 'Hombro / Omóplato',
-          similitud_score: !isStev && estiloSugerido === 'Realismo' ? 0.94 : 0.87
-        },
-        {
-          id: 'e7777777-7777-7777-7777-777777777777',
-          tatuador_id: '33333333-3333-3333-3333-333333333333',
-          tatuador_nombre: 'Josue Ink',
-          titulo: 'Detalle Botánico en Costillas',
-          imagen_url: '/img/costillas-torso1f.jpeg',
-          estilo_nombre: 'Fine Line',
-          zona_cuerpo: 'Costillas / Torso',
-          similitud_score: !isStev && estiloSugerido === 'Fine Line' ? 0.95 : 0.88
-        },
-        {
-          id: 'e8888888-8888-8888-8888-888888888888',
-          tatuador_id: '33333333-3333-3333-3333-333333333333',
-          tatuador_nombre: 'Josue Ink',
-          titulo: 'Escultura Clásica en Muslo',
-          imagen_url: '/img/muslo-pierna1.jpeg',
-          estilo_nombre: 'Realismo',
-          zona_cuerpo: 'Muslo / Pierna',
-          similitud_score: !isStev && estiloSugerido === 'Realismo' ? 0.92 : 0.85
-        },
-        {
-          id: 'e9999999-9999-9999-9999-999999999999',
-          tatuador_id: '33333333-3333-3333-3333-333333333333',
-          tatuador_nombre: 'Josue Ink',
-          titulo: 'Micro-Ilustración en Pantorrilla',
-          imagen_url: '/img/pantorilla-tobilllo.jpeg',
-          estilo_nombre: 'Fine Line',
-          zona_cuerpo: 'Pantorrilla / Tobillo',
-          similitud_score: !isStev && estiloSugerido === 'Fine Line' ? 0.93 : 0.86
-        },
-        {
-          id: 'e0000000-0000-0000-0000-000000000000',
-          tatuador_id: '33333333-3333-3333-3333-333333333333',
-          tatuador_nombre: 'Josue Ink',
-          titulo: 'Insignia Chakana Ink Studio',
-          imagen_url: '/img/logot.jpeg',
-          estilo_nombre: 'Blackwork',
-          zona_cuerpo: 'Diseño de marca / Estudio',
-          similitud_score: 0.86
-        }
-      ];
-
-      // Filtrado estricto por zona anatómica: JAMÁS mezclar piezas de zonas corporales distintas
-      let zoneMatchedWorks = allLocalWorks;
-      if (zona_cuerpo && zona_cuerpo !== 'Otra zona') {
-        const targetZone = zona_cuerpo.toLowerCase();
-        const strictlyInZone = allLocalWorks.filter((w) => (w.zona_cuerpo || '').toLowerCase().includes(targetZone));
-        if (strictlyInZone.length > 0) {
-          zoneMatchedWorks = strictlyInZone;
-        }
-      }
-
-      // Obras del tatuador sugerido pertenecientes exclusivamente a la zona anatómica filtrada
-      const candidateWorks = zoneMatchedWorks.filter((w) => w.tatuador_id === tatuadorId);
-      const worksToUse = candidateWorks.length > 0 ? candidateWorks : zoneMatchedWorks;
-      const top3Obras = [...worksToUse]
-        .sort((a, b) => b.similitud_score - a.similitud_score)
-        .slice(0, 3);
-
-      // Reseña justificada de la IA
-      let resenaJustificada = '';
-      if (isStev) {
-        if (estiloSugerido === 'Neotradicional') {
-          resenaJustificada = `Te sugerimos a Stev Black debido a su dominio en la técnica Neotradicional, trazo de alto impacto y saturación cromática equilibrada para ${zonaClean}. Su lenguaje visual aporta fuerza y contraste armónico a tu idea.`;
-        } else {
-          resenaJustificada = `Te sugerimos a Stev Black por su especialización en Blackwork, geometría sagrada y manejo de negros sólidos con balance anatómico para ${zonaClean}. Su precisión garantiza líneas definidas y tramas densas.`;
-        }
-      } else {
-        if (estiloSugerido === 'Fine Line') {
-          resenaJustificada = `Te sugerimos a Josue Ink por su precisión milimétrica en la técnica Fine Line y micro-ilustraciones con aguja 1RL, logrando trazos ultrafinos, elegancia y delicadeza botánica ideal para ${zonaClean}.`;
-        } else {
-          resenaJustificada = `Te sugerimos a Josue Ink debido a su virtuosismo en Realismo en sombras suaves (Black & Grey), logrando texturas fotográficas continuas y volumen que armonizan con la fisonomía de ${zonaClean}.`;
-        }
-      }
-
-      return {
-        top_3_estilos: [
-          { estilo_id: estiloId, nombre_estilo: estiloSugerido, afinidad_score: score / 100 },
-          { estilo_id: isStev ? 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' : 'dddddddd-dddd-dddd-dddd-dddddddddddd', nombre_estilo: isStev ? 'Blackwork' : 'Fine Line', afinidad_score: 0.82 },
-          { estilo_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', nombre_estilo: 'Realismo', afinidad_score: 0.74 }
-        ],
-        tatuador_recomendado: {
-          tatuador_id: tatuadorId,
-          nombre: tatuadorNombre,
-          avatar: tatuadorAvatar,
-          estilo_especialidad: isStev ? 'Neotradicional & Blackwork' : 'Realismo & Fine Line',
-          score_obra_destacada: score / 100,
-          obras_similares: top3Obras
-        },
-        obras_similares_tatuador: top3Obras,
-        resena_justificada: resenaJustificada,
-        justificacion_ia: resenaJustificada,
-      };
+      throw err;
     }
   },
 

@@ -1,44 +1,67 @@
 import { query } from '../config/db.js';
+import { FALLBACK_CATALOG_PIECES } from '../repository/portfolioRepository.js';
 
 export const PortafolioModel = {
     async findAll({ tatuadorId, estiloId, limit = 50, offset = 0 } = {}) {
-        let sql = `
-            SELECT 
-                p.id,
-                p.titulo,
-                p.descripcion,
-                p.imagen_url,
-                p.zona_cuerpo,
-                p.fecha_creacion,
-                u.id AS tatuador_id,
-                u.nombre AS tatuador_nombre,
-                e.id AS estilo_id,
-                e.nombre_estilo
-            FROM portafolio p
-            JOIN usuarios u ON p.tatuador_id = u.id
-            JOIN estilos e ON p.estilo_id = e.id
-            WHERE 1=1
-        `;
-        const params = [];
-        let paramCount = 1;
+        try {
+            let sql = `
+                SELECT 
+                    p.id,
+                    p.titulo,
+                    p.descripcion,
+                    p.imagen_url,
+                    p.zona_cuerpo,
+                    p.fecha_creacion,
+                    u.id AS tatuador_id,
+                    u.nombre AS tatuador_nombre,
+                    e.id AS estilo_id,
+                    e.nombre_estilo
+                FROM portafolio p
+                JOIN usuarios u ON p.tatuador_id = u.id
+                JOIN estilos e ON p.estilo_id = e.id
+                WHERE 1=1
+            `;
+            const params = [];
+            let paramCount = 1;
 
-        if (tatuadorId) {
-            sql += ` AND p.tatuador_id = $${paramCount}`;
-            params.push(tatuadorId);
-            paramCount++;
+            if (tatuadorId) {
+                sql += ` AND p.tatuador_id = $${paramCount}`;
+                params.push(tatuadorId);
+                paramCount++;
+            }
+
+            if (estiloId) {
+                sql += ` AND p.estilo_id = $${paramCount}`;
+                params.push(estiloId);
+                paramCount++;
+            }
+
+            sql += ` ORDER BY p.fecha_creacion DESC LIMIT $${paramCount} OFFSET $${paramCount + 1}`;
+            params.push(limit, offset);
+
+            const res = await query(sql, params);
+            return res.rows;
+        } catch (error) {
+            console.warn('⚠️ [PortafolioModel] Base de datos offline, retornando catálogo de portafolio en memoria:', error.message);
+            let items = FALLBACK_CATALOG_PIECES.map(p => ({
+                id: p.portafolio_id,
+                titulo: p.titulo,
+                descripcion: p.descripcion,
+                imagen_url: p.imagen_url,
+                zona_cuerpo: p.zona_cuerpo,
+                tatuador_id: p.tatuador_id,
+                tatuador_nombre: p.tatuador_nombre,
+                estilo_id: p.estilo_id,
+                nombre_estilo: p.nombre_estilo,
+            }));
+            if (tatuadorId) {
+                items = items.filter(p => p.tatuador_id === tatuadorId);
+            }
+            if (estiloId) {
+                items = items.filter(p => p.estilo_id === estiloId);
+            }
+            return items.slice(offset, offset + limit);
         }
-
-        if (estiloId) {
-            sql += ` AND p.estilo_id = $${paramCount}`;
-            params.push(estiloId);
-            paramCount++;
-        }
-
-        sql += ` ORDER BY p.fecha_creacion DESC LIMIT $${paramCount} OFFSET $${paramCount + 1}`;
-        params.push(limit, offset);
-
-        const res = await query(sql, params);
-        return res.rows;
     },
 
     async findById(id) {
