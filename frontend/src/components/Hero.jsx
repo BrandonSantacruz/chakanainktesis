@@ -3,7 +3,7 @@ import { Sparkles, Search, ShieldCheck, Award, Flame, ArrowRight } from 'lucide-
 
 export const Hero = ({ onGoToQuote, onGoToTracking }) => {
   return (
-    <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28">
+    <section className="relative overflow-hidden pt-8 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20">
       {/* Luces y resplandores de fondo */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-gold-500/10 blur-[130px] rounded-full pointer-events-none" />
       <div className="absolute top-1/3 right-10 w-[400px] h-[300px] bg-cyan-500/10 blur-[120px] rounded-full pointer-events-none" />
@@ -18,12 +18,12 @@ export const Hero = ({ onGoToQuote, onGoToTracking }) => {
 
         {/* TÍTULO PRINCIPAL */}
         <h1 className="text-4xl sm:text-6xl lg:text-7xl font-cinzel font-extrabold tracking-tight text-white max-w-5xl mx-auto leading-[1.15]">
-          ARTE ANCESTRAL EN TU PIEL CON <span className="text-transparent bg-clip-text bg-gradient-to-r from-gold-300 via-amber-400 to-gold-600">CHAKANA INK</span>
+          ARTE ANCESTRAL EN TU PIEL CON <span className="text-amber-400">CHAKANA INK</span>
         </h1>
 
         {/* SUBTÍTULO */}
         <p className="mt-6 text-lg sm:text-xl text-zinc-300 max-w-3xl mx-auto font-light leading-relaxed">
-          Atelier de tatuajes de autor en Cusco. Fusionamos mística andina con maestría técnica en <strong className="text-white font-medium">Neotradicional, Blackwork, Realismo y Fine Line</strong>. Cotiza tu idea sin registrarte y consúltala mediante tu código personal.
+          Estudio de tatuajes de autor en Quito, Ecuador. Fusionamos mística andina con maestría técnica en <strong className="text-white font-medium">Neotradicional, Blackwork, Realismo y Fine Line</strong>. Cotiza tu idea sin registrarte y consúltala mediante tu código personal.
         </p>
 
         {/* BOTONES DE ACCIÓN */}

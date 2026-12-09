@@ -241,5 +241,46 @@ describe('🧪 SUITE DE PRUEBAS DE INTEGRACIÓN & CONTRATOS - CHAKANA INK', () =
             assert.ok(backendRoutes.default, 'Router debe exportarse en backend/routes/aiRoutes.js');
         });
     });
+
+    // --------------------------------------------------------------------------
+    // 6. CATÁLOGOS PÚBLICOS & ENRUTAMIENTO API (ESTILOS, ARTISTAS, PORTAFOLIO)
+    // --------------------------------------------------------------------------
+    describe('6. Catálogos Públicos y Enrutamiento API Backend (Puerto 4000)', () => {
+        it('EstilosController.getAll - Debe retornar 200 y listado de estilos sin error 500', async () => {
+            const { EstilosController } = await import('../src/controllers/estilos.controller.js');
+            const { req, res, next, getNext } = createMockReqRes();
+            await EstilosController.getAll(req, res, next);
+            assert.strictEqual(getNext(), null, 'No debe llamar a next() con error');
+            assert.strictEqual(res.statusCode, 200);
+            assert.strictEqual(res.responseData.success, true);
+            assert.ok(Array.isArray(res.responseData.data), 'Data debe ser un array de estilos');
+            assert.ok(res.responseData.data.length >= 4, 'Debe incluir al menos 4 estilos de tatuaje');
+        });
+
+        it('UsuarioModel.findAllArtists - Debe retornar catálogo de tatuadores y especialidades', async () => {
+            const { UsuarioModel } = await import('../src/models/usuario.model.js');
+            const artists = await UsuarioModel.findAllArtists();
+            assert.ok(Array.isArray(artists), 'Debe retornar un array');
+            assert.ok(artists.length >= 2, 'Debe incluir a Stev Black y Josué Ink');
+            const names = artists.map(a => a.nombre);
+            assert.ok(names.includes('Stev Black'), 'Debe incluir a Stev Black');
+            assert.ok(names.includes('Josue Ink') || names.includes('Josué Ink'), 'Debe incluir a Josue Ink');
+        });
+
+        it('PortafolioModel.findAll - Debe retornar catálogo completo de obras', async () => {
+            const { PortafolioModel } = await import('../src/models/portafolio.model.js');
+            const items = await PortafolioModel.findAll();
+            assert.ok(Array.isArray(items), 'Debe retornar un array');
+            assert.ok(items.length >= 6, 'Debe incluir al menos 6 piezas del catálogo');
+        });
+
+        it('frontend/src/api.js - Debe exportar cliente API correctamente', async () => {
+            const frontendApi = await import('../frontend/src/api.js');
+            assert.ok(frontendApi.api, 'frontend/src/api.js debe exportar el objeto api');
+            assert.ok(typeof frontendApi.api.getStyles === 'function');
+            assert.ok(typeof frontendApi.api.getPortfolio === 'function');
+            assert.ok(typeof frontendApi.api.getArtists === 'function');
+        });
+    });
 });
 

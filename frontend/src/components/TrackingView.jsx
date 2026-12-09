@@ -21,6 +21,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
   const [trackingData, setTrackingData] = useState(null);
   const [searched, setSearched] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [approving, setApproving] = useState(false);
 
   // Si se pasa un código inicial (por ejemplo desde el modal de confirmación), buscar automáticamente
   useEffect(() => {
@@ -58,6 +59,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
       case 'PENDIENTE':
         return 1;
       case 'COTIZADO':
+      case 'APROBADA':
         return 2;
       case 'CITADO':
         return 3;
@@ -70,8 +72,22 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
 
   const currentStep = trackingData ? getStepStatus(trackingData.estado_solicitud) : 0;
 
+  const handleApproveQuote = async () => {
+    if (!trackingData?.codigo_seguimiento || approving) return;
+    setApproving(true);
+    setErrorMessage(null);
+    try {
+      await api.approveQuote(trackingData.codigo_seguimiento);
+      await handleSearch(trackingData.codigo_seguimiento);
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo aprobar la cotización. Inténtalo de nuevo.');
+    } finally {
+      setApproving(false);
+    }
+  };
+
   return (
-    <section id="rastreo" className="py-20 relative min-h-[80vh]">
+    <section id="rastreo" className="py-12 sm:py-16 relative min-h-[80vh]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* ENCABEZADO */}
@@ -178,6 +194,8 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                     <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
                       trackingData.estado_solicitud === 'CITADO'
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : trackingData.estado_solicitud === 'APROBADA'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                         : trackingData.estado_solicitud === 'COTIZADO'
                         ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                         : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
@@ -287,6 +305,19 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                     </p>
                   </div>
                 )}
+                {trackingData.estado_solicitud === 'COTIZADO' && (
+                  <button
+                    type="button"
+                    onClick={handleApproveQuote}
+                    disabled={approving}
+                    className="mt-5 px-5 py-3 rounded-xl font-bold text-sm text-black bg-gradient-to-r from-gold-400 to-amber-500 hover:brightness-110 disabled:opacity-60"
+                  >
+                    {approving ? 'Aprobando…' : 'Aprobar Cotización'}
+                  </button>
+                )}
+                {trackingData.estado_solicitud === 'APROBADA' && (
+                  <p className="mt-5 text-sm text-amber-300">Cotización aprobada. El estudio coordinará tu cita.</p>
+                )}
               </div>
             )}
 
@@ -316,7 +347,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                       })} hs • Tatuador: {trackingData.tatuador_asignado}
                     </p>
                     <p className="text-xs text-zinc-400 mt-2">
-                      Lugar: Chakana Ink Atelier (Calle Triunfo 387, San Blas, Cusco).
+                      Lugar: Chakana Ink, Quito, Ecuador.
                     </p>
                   </div>
                 </div>
@@ -330,7 +361,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                 <span>Detalles de tu Solicitud</span>
               </h4>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-zinc-300">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-zinc-300">
                 <div className="p-3 rounded-xl bg-white/5">
                   <span className="text-zinc-500 block">Zona del Cuerpo</span>
                   <span className="font-semibold text-white text-sm">{trackingData.zona_cuerpo}</span>
@@ -338,6 +369,10 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                 <div className="p-3 rounded-xl bg-white/5">
                   <span className="text-zinc-500 block">Dimensiones</span>
                   <span className="font-semibold text-white text-sm">{trackingData.tamano_cm}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5">
+                  <span className="text-zinc-500 block">Fecha estimada deseada</span>
+                  <span className="font-semibold text-white text-sm">{trackingData.estimated_date ? new Date(`${String(trackingData.estimated_date).slice(0, 10)}T00:00:00`).toLocaleDateString('es-EC') : 'Sin fecha indicada'}</span>
                 </div>
               </div>
 
@@ -363,7 +398,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
             {/* ACCIÓN DE CONTACTO POR WHATSAPP */}
             <div className="text-center pt-4">
               <a
-                href={`https://wa.me/51984112233?text=Hola%20Chakana%20Ink,%20consulto%20por%20mi%20solicitud%20código%20${trackingData.codigo_seguimiento}`}
+                href={`https://wa.me/593995776438?text=Hola%20Chakana%20Ink,%20consulto%20por%20mi%20solicitud%20código%20${trackingData.codigo_seguimiento}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all shadow-md shadow-emerald-600/20"

@@ -11,6 +11,7 @@ router.post('/buscar-similar', PortafolioController.searchSimilar);
 
 // Rutas Protegidas (TATUADOR y ADMIN pueden subir piezas al portafolio)
 router.post('/', authenticateToken, authorizeRoles('ADMIN', 'TATUADOR'), PortafolioController.create);
+router.put('/:id', authenticateToken, authorizeRoles('ADMIN', 'TATUADOR'), PortafolioController.update);
 
 export default router;
 

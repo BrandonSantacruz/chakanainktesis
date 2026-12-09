@@ -32,26 +32,21 @@ export const generateUniqueTrackingCode = async (prefix = 'CHK', length = 4, max
     while (attempts < maxRetries) {
         const candidateCode = generateCode(prefix, length);
         
-        try {
-            const checkRes = await query(
-                'SELECT 1 FROM solicitudes WHERE codigo_seguimiento = $1 LIMIT 1',
-                [candidateCode]
-            );
+        const checkRes = await query(
+            'SELECT 1 FROM solicitudes WHERE codigo_seguimiento = $1 LIMIT 1',
+            [candidateCode]
+        );
 
-            if (checkRes.rowCount === 0) {
-                return candidateCode;
-            }
-        } catch (error) {
-            console.error('Error al verificar colisión de código de seguimiento:', error.message);
-            // Si la base de datos no está disponible o falla, devolvemos el candidato
+        if (checkRes.rowCount === 0) {
             return candidateCode;
         }
 
         attempts++;
     }
 
-    // Si hubo colisiones reiteradas, aumentar longitud a 6 caracteres
-    return generateCode(prefix, 6);
+    const error = new Error('No se pudo generar un código de seguimiento único. Intenta nuevamente.');
+    error.statusCode = 503;
+    throw error;
 };
 
 /**

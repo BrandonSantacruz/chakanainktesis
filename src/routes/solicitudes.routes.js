@@ -7,6 +7,7 @@ const router = Router();
 // Rutas Públicas (Cliente sin cuenta)
 router.post('/', SolicitudesController.create);
 router.get('/seguimiento/:codigo', SolicitudesController.trackByCode);
+router.post('/track/:code/approve', SolicitudesController.approveQuote);
 
 // Rutas Protegidas (ADMIN y TATUADOR)
 router.get('/', authenticateToken, authorizeRoles('ADMIN', 'TATUADOR'), SolicitudesController.getAll);

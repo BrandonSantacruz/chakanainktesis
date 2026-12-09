@@ -1,5 +1,5 @@
-import { portfolioRepository, FALLBACK_CATALOG_PIECES } from '../../src/repository/portfolioRepository.js';
+import { portfolioRepository } from '../../src/repository/portfolioRepository.js';
 
-export { portfolioRepository, FALLBACK_CATALOG_PIECES };
+export { portfolioRepository };
 export default portfolioRepository;
 

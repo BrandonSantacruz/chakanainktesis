@@ -15,18 +15,24 @@ import {
   ArrowRight,
   ShieldCheck,
   AlertCircle
+  , LogOut, Package, Settings, ListChecks
 } from 'lucide-react';
 import { QuoteModal } from './QuoteModal.jsx';
 import { api } from '../services/api.js';
 import { getArtistAvatar, handleImageFallback, normalizeImagePath } from '../utils/imagePaths.js';
+import { ApiErrorBanner } from './ApiErrorBanner.jsx';
+import { InventoryPanel } from './InventoryPanel.jsx';
+import { AvailabilityEditor } from './AvailabilityEditor.jsx';
 
-export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPublic }) => {
-  const [activeTab, setActiveTab] = useState('kpis'); // 'kpis' | 'solicitudes' | 'catalogo' | 'agendamiento'
+export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitchToPublic }) => {
+  const [activeTab, setActiveTab] = useState('requests');
   
   const [kpis, setKpis] = useState(null);
   const [requests, setRequests] = useState([]);
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('TODOS');
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [availabilityArtistId, setAvailabilityArtistId] = useState(artists.find((artist) => artist.rol === 'TATUADOR')?.id || '');
 
   // Modales
   const [quoteModalRequest, setQuoteModalRequest] = useState(null);
@@ -53,19 +59,20 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
   // Cargar datos del dashboard
   useEffect(() => {
     loadDashboardData();
-  }, []);
+  }, [token]);
 
   const loadDashboardData = async () => {
     setLoading(true);
+    setErrorMessage('');
     try {
       const [kpisData, reqsData] = await Promise.all([
-        api.getAdminKPIs(),
-        api.getRequests(),
+        api.getAdminKPIs(token),
+        api.getRequests({}, token, 'ADMIN'),
       ]);
       setKpis(kpisData);
       setRequests(reqsData);
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudo cargar el panel.');
     } finally {
       setLoading(false);
     }
@@ -73,8 +80,9 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
 
   // Reasignar tatuador a una solicitud
   const handleAssignArtist = async (solicitudId, tatuadorId) => {
+    setErrorMessage('');
     try {
-      await api.assignArtist(solicitudId, tatuadorId);
+      await api.assignArtist(solicitudId, tatuadorId, token);
       const targetArtist = artists.find((a) => a.id === tatuadorId);
       setRequests((prev) =>
         prev.map((r) =>
@@ -88,28 +96,29 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
         )
       );
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudo asignar el tatuador.');
     }
   };
 
   // Emitir cotización desde Admin
   const handleQuoteSubmit = async (quoteData) => {
+    setErrorMessage('');
     try {
       const targetReq = requests.find((r) => r.id === quoteData.solicitud_id);
-      await api.submitQuote({
+      const savedQuote = await api.submitQuote({
         ...quoteData,
         tatuador_id: targetReq?.tatuador_sugerido_id || artists[0].id,
-      });
+      }, token, 'ADMIN');
 
       setRequests((prev) =>
         prev.map((r) =>
           r.id === quoteData.solicitud_id
-            ? { ...r, estado: 'COTIZADO', precio_estimado: quoteData.precio_estimado }
+            ? { ...r, estado: 'COTIZADO', cotizacion_id: savedQuote.id, precio_estimado: quoteData.precio_estimado }
             : r
         )
       );
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudo guardar la cotización.');
     }
   };
 
@@ -120,12 +129,12 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
 
     try {
       await api.scheduleAppointment({
-        cotizacion_id: scheduleModalRequest.cotizacion_id || 'cotiz-dummy',
+        cotizacion_id: scheduleModalRequest.cotizacion_id,
         tatuador_id: scheduleModalRequest.tatuador_sugerido_id || artists[0].id,
         fecha_hora: appointmentForm.fecha_hora,
         duracion_estimada_minutos: parseInt(appointmentForm.duracion_estimada_minutos, 10),
         notas_cita: appointmentForm.notas_cita,
-      });
+      }, token, 'ADMIN');
 
       setRequests((prev) =>
         prev.map((r) =>
@@ -135,7 +144,7 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
       setScheduleModalRequest(null);
       alert('¡Cita agendada exitosamente!');
     } catch (err) {
-      alert(err.message || 'Error al agendar cita');
+      setErrorMessage(err.message || 'No se pudo agendar la cita.');
     }
   };
 
@@ -143,7 +152,7 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
   const handleCreatePortfolio = async (e) => {
     e.preventDefault();
     try {
-      await api.createPortfolioItem(newWork);
+      await api.createPortfolioItem(newWork, token);
       alert('¡Nueva obra agregada exitosamente al portafolio!');
       setNewWorkModalOpen(false);
       setNewWork({
@@ -154,13 +163,14 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
         tatuador_id: artists[0]?.id || '',
       });
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudo publicar la obra.');
     }
   };
 
   const filteredRequests = requests.filter(
     (r) => selectedStatusFilter === 'TODOS' || r.estado === selectedStatusFilter
   );
+  const displayedRequests = activeTab === 'quotes' ? requests.filter((request) => request.estado === 'COTIZADO') : filteredRequests;
 
   return (
     <div className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -172,66 +182,42 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-gold-500/20 text-gold-400 border border-gold-500/30 uppercase tracking-wider">
               Control General
             </span>
-            <span className="text-xs text-zinc-400">Rol: ADMINISTRADOR</span>
+            <span className="text-xs text-zinc-400">Rol: Administrador</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-cinzel font-bold text-white mt-0.5">
             PANEL DE ADMINISTRACIÓN • CHAKANA INK
           </h2>
-          <p className="text-xs text-zinc-400">Carlos Mendoza (Director de Operaciones & Atelier)</p>
+          <p className="text-xs text-zinc-400">{user?.nombre}</p>
         </div>
 
         <div className="flex items-center gap-3">
           <button
-            onClick={onSwitchToArtist}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10 hover:border-gold-500/30 transition-all flex items-center gap-1.5"
+            onClick={onLogout}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10 transition-all flex items-center gap-1.5"
           >
-            <span>Ver como Tatuador</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <LogOut className="w-3.5 h-3.5" /><span>Cerrar sesión</span>
           </button>
         </div>
       </div>
 
-      {/* PESTAÑAS DE ADMINISTRACIÓN */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4 mb-8">
-        <button
-          onClick={() => setActiveTab('kpis')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'kpis'
-              ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20'
-              : 'bg-dark-850 text-zinc-400 hover:text-white border border-white/5'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          <span>Dashboard & KPIs</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('solicitudes')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'solicitudes'
-              ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20'
-              : 'bg-dark-850 text-zinc-400 hover:text-white border border-white/5'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Gestión de Solicitudes ({requests.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('catalogo')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'catalogo'
-              ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20'
-              : 'bg-dark-850 text-zinc-400 hover:text-white border border-white/5'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Artistas & Portafolio</span>
-        </button>
-      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
+        <aside className="rounded-2xl glass-panel border border-white/10 p-3 lg:sticky lg:top-24">
+          <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2" aria-label="Secciones de administración">
+            {[
+              ['requests', 'Solicitudes', FileText], ['quotes', 'Cotizaciones', DollarSign],
+              ['agenda', 'Agenda y Disponibilidad', Calendar], ['portfolio', 'Portafolio', ImageIcon],
+              ['inventory', 'Inventario', Package], ['metrics', 'Métricas', TrendingUp],
+            ].map(([id, label, Icon]) => <button key={id} onClick={() => setActiveTab(id)} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-left text-xs sm:text-sm font-semibold transition-colors ${activeTab === id ? 'bg-gold-500 text-black' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
+              <Icon className="w-4 h-4 shrink-0" /><span>{label}{id === 'requests' ? ` (${requests.length})` : ''}</span>
+            </button>)}
+          </nav>
+        </aside>
+        <main className="min-w-0">
+          <ApiErrorBanner message={errorMessage} onRetry={loadDashboardData} />
+          {loading && <p className="mb-4 text-sm text-zinc-400">Cargando datos del panel…</p>}
 
       {/* PESTAÑA 1: DASHBOARD & KPIS */}
-      {activeTab === 'kpis' && kpis && (
+      {activeTab === 'metrics' && kpis && (
         <div className="space-y-8 animate-fadeIn">
           {/* CUADRÍCULA DE KPIS */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -296,6 +282,16 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
               </div>
             </div>
 
+            {/* ALERTAS DE INVENTARIO */}
+            <div className="p-6 rounded-3xl glass-panel border border-white/10 hover:border-gold-500/30 transition-all">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Alertas de Inventario</span>
+                <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400"><Package className="w-5 h-5" /></div>
+              </div>
+              <h3 className="text-4xl font-extrabold text-white mt-3">{kpis.inventory_alerts ?? 0}</h3>
+              <p className="text-xs text-zinc-400 mt-2">Insumos en nivel mínimo o bajo</p>
+            </div>
+
           </div>
 
           {/* DESGLOSE RÁPIDO Y ALERTAS */}
@@ -324,12 +320,12 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
       )}
 
       {/* PESTAÑA 2: GESTIÓN DE SOLICITUDES */}
-      {activeTab === 'solicitudes' && (
+      {(activeTab === 'requests' || activeTab === 'quotes') && (
         <div className="space-y-6 animate-fadeIn">
           {/* BARRA DE FILTROS */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
             <div className="flex items-center gap-2">
-              {['TODOS', 'PENDIENTE', 'COTIZADO', 'CITADO'].map((st) => (
+              {(activeTab === 'quotes' ? ['COTIZADO'] : ['TODOS', 'PENDIENTE', 'COTIZADO', 'CITADO', 'RECHAZADO']).map((st) => (
                 <button
                   key={st}
                   onClick={() => setSelectedStatusFilter(st)}
@@ -364,7 +360,7 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {filteredRequests.map((req) => (
+              {displayedRequests.map((req) => (
                     <tr key={req.id} className="hover:bg-white/5 transition-colors">
                       {/* CÓDIGO Y CLIENTE */}
                       <td className="p-4">
@@ -452,7 +448,7 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
                             onClick={() => {
                               setScheduleModalRequest(req);
                               setAppointmentForm({
-                                fecha_hora: '2026-10-22T15:00',
+                                fecha_hora: '',
                                 duracion_estimada_minutos: 180,
                                 notas_cita: 'Piel hidratada y evitar alcohol 24h antes.',
                               });
@@ -473,7 +469,7 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
       )}
 
       {/* PESTAÑA 3: ARTISTAS & PORTAFOLIO */}
-      {activeTab === 'catalogo' && (
+      {activeTab === 'portfolio' && (
         <div className="space-y-8 animate-fadeIn">
           {/* SECCIÓN 1: TATUADORES REGISTRADOS */}
           <div className="rounded-3xl glass-panel p-6 border border-white/10">
@@ -599,6 +595,33 @@ export const AdminDashboard = ({ styles, artists, onSwitchToArtist, onSwitchToPu
           </div>
         </div>
       )}
+
+      {activeTab === 'inventory' && <InventoryPanel token={token} />}
+
+      {activeTab === 'agenda' && <div className="space-y-6">
+        <div className="rounded-2xl glass-panel border border-white/10 p-5">
+          <label className="block text-xs font-semibold text-zinc-300">Artista
+            <select value={availabilityArtistId} onChange={(event) => setAvailabilityArtistId(event.target.value)} className="mt-2 w-full max-w-md rounded-xl bg-dark-950 border border-white/10 px-3 py-2.5 text-sm text-white">
+              <option value="">Selecciona un tatuador</option>
+              {artists.filter((artist) => artist.rol === 'TATUADOR').map((artist) => <option key={artist.id} value={artist.id}>{artist.nombre}</option>)}
+            </select>
+          </label>
+        </div>
+        {availabilityArtistId && <AvailabilityEditor artistId={availabilityArtistId} artistName={artists.find((artist) => artist.id === availabilityArtistId)?.nombre} token={token} />}
+        <div className="rounded-2xl glass-panel border border-white/10 p-5">
+          <h3 className="text-lg font-cinzel font-bold text-white mb-4">Solicitudes cotizadas para agendar</h3>
+          <div className="space-y-3">
+            {requests.filter((request) => request.estado === 'COTIZADO' && request.cotizacion_id).map((request) => <div key={request.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-dark-950/70 border border-white/5 p-4">
+              <div><strong className="text-white">{request.nombre_cliente}</strong><span className="block text-xs text-zinc-400">{request.codigo_seguimiento} · {request.precio_estimado ? `$${request.precio_estimado}` : 'Cotización emitida'}</span></div>
+              <button onClick={() => { setScheduleModalRequest(request); setAppointmentForm({ fecha_hora: '', duracion_estimada_minutos: 180, notas_cita: '' }); }} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white">Agendar cita</button>
+            </div>)}
+            {requests.filter((request) => request.estado === 'COTIZADO' && request.cotizacion_id).length === 0 && <p className="text-sm text-zinc-400">No hay solicitudes cotizadas pendientes de agenda.</p>}
+          </div>
+        </div>
+      </div>}
+
+      </main>
+      </div>
 
       {/* MODAL PARA AGENDAR CITA FORMAL */}
       {scheduleModalRequest && (

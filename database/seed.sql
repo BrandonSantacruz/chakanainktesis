@@ -27,7 +27,7 @@ $$ LANGUAGE plpgsql;
 
 -- ------------------------------------------------------------------------------
 -- 1. Inserción de Usuarios (Admin y Tatuadores)
---    Contraseña de prueba para todos: 'Chakana2026!'
+--    Credenciales iniciales: admin1234 para ADMIN y tato1234 para TATUADOR
 -- ------------------------------------------------------------------------------
 INSERT INTO usuarios (id, nombre, email, password_hash, rol, telefono, biografia, tiktok_url, instagram_url, activo)
 VALUES 
@@ -35,7 +35,7 @@ VALUES
         '33333333-3333-3333-3333-333333333333',
         'Josué Ink',
         'josue.ink@chakanaink.com',
-        '$2a$12$e8wqPmsK/m6g1h07n84rMeiT89hQx0gS7ZgI8nN9.yAkeoOPq99h2',
+        '$2b$12$Doei/b570s44XtgV81EaKesW8vRh9xN5N4tKgxaE9A6SEmi1FWcdO',
         'ADMIN',
         '+593 98 155 6677',
         'Artistas ecuatorianos con más de 4 años de trayectoria recorriendo diversas provincias del Ecuador perfeccionando sus técnicas de autor.',
@@ -47,7 +47,7 @@ VALUES
         '22222222-2222-2222-2222-222222222222',
         'Stev Black',
         'stev.black@chakanaink.com',
-        '$2a$12$e8wqPmsK/m6g1h07n84rMeiT89hQx0gS7ZgI8nN9.yAkeoOPq99h2',
+        '$2b$12$jeOpUfeMKXVttQm0Ys2hy.gNjF1BqyaiXRs8oHWP4zzrBs90g6yTO',
         'TATUADOR',
         '+593 98 411 2233',
         'Artistas ecuatorianos con más de 4 años de trayectoria recorriendo diversas provincias del Ecuador perfeccionando sus técnicas de autor.',
@@ -58,6 +58,7 @@ VALUES
 ON CONFLICT (id) DO UPDATE SET
     nombre = EXCLUDED.nombre,
     email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
     rol = EXCLUDED.rol,
     telefono = EXCLUDED.telefono,
     biografia = EXCLUDED.biografia,

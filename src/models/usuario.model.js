@@ -33,8 +33,7 @@ export const UsuarioModel = {
      * Obtiene el listado de todos los tatuadores activos junto con sus estilos
      */
     async findAllArtists() {
-        try {
-            const sql = `
+        const sql = `
                 SELECT 
                     u.id,
                     u.nombre,
@@ -58,48 +57,13 @@ export const UsuarioModel = {
                 LEFT JOIN tatuadores_estilos te ON u.id = te.tatuador_id
                 LEFT JOIN estilos e ON te.estilo_id = e.id
                 WHERE u.activo = true AND (u.rol = 'TATUADOR' OR u.rol = 'ADMIN')
+                  AND LOWER(BTRIM(u.nombre)) NOT IN ('administrador chakana ink', 'tatuador chakana ink')
+                  AND LOWER(BTRIM(u.email)) NOT IN ('admin@chakanaink.com', 'tatuador@chakanaink.com')
                 GROUP BY u.id, u.nombre, u.email, u.rol, u.telefono, u.biografia, u.tiktok_url, u.instagram_url
                 ORDER BY u.nombre ASC;
-            `;
-            const res = await query(sql);
-            return res.rows;
-        } catch (error) {
-            console.warn('⚠️ [UsuarioModel] Base de datos offline, retornando artistas en memoria:', error.message);
-            return [
-                {
-                    id: '22222222-2222-2222-2222-222222222222',
-                    nombre: 'Stev Black',
-                    email: 'stev.black@chakanaink.com',
-                    rol: 'ADMIN / TATUADOR',
-                    telefono: '+593 99 111 2222',
-                    biografia: 'Maestro del Blackwork ancestral y el Neotradicional andino. Más de 8 años creando piezas de autor.',
-                    instagram_url: 'https://www.instagram.com/chakanaink593/',
-                    tiktok_url: 'https://www.tiktok.com/@steveblackink',
-                    avatar: '/img/tatuadorstevblack.jpeg',
-                    especialidad: 'Blackwork & Neotradicional',
-                    especialidades: [
-                        { estilo_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', nombre_estilo: 'Blackwork', es_principal: true, anios_experiencia: 8 },
-                        { estilo_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', nombre_estilo: 'Neotradicional', es_principal: false, anios_experiencia: 6 },
-                    ]
-                },
-                {
-                    id: '33333333-3333-3333-3333-333333333333',
-                    nombre: 'Josue Ink',
-                    email: 'josue.ink@chakanaink.com',
-                    rol: 'TATUADOR',
-                    telefono: '+593 99 333 4444',
-                    biografia: 'Especialista en Realismo de Sombras (Black & Grey) y Fine Line botánico de micro precisión.',
-                    instagram_url: 'https://www.instagram.com/chakanaink593/',
-                    tiktok_url: 'https://www.tiktok.com/@jotastattoo',
-                    avatar: '/img/adtatuadorjosuink.jpeg',
-                    especialidad: 'Realismo & Fine Line',
-                    especialidades: [
-                        { estilo_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', nombre_estilo: 'Realismo', es_principal: true, anios_experiencia: 7 },
-                        { estilo_id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', nombre_estilo: 'Fine Line', es_principal: false, anios_experiencia: 5 },
-                    ]
-                }
-            ];
-        }
+        `;
+        const res = await query(sql);
+        return res.rows;
     },
 
     /**

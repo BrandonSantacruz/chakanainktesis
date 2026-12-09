@@ -21,10 +21,10 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
               </span>
             </div>
             <p className="mt-4 text-xs sm:text-sm text-zinc-400 max-w-sm leading-relaxed">
-              Estudio boutique de tatuajes de autor en Cusco. Fusión de cosmovisión andina, rigor aséptico de grado médico y tecnología de visión artificial al servicio de tu expresión corporal.
+              Estudio de tatuajes de autor en Quito, Ecuador. Fusión de cosmovisión andina, bioseguridad y tecnología de visión artificial al servicio de tu expresión corporal.
             </p>
             <div className="mt-4 flex items-center gap-3">
-              <span className="text-xs text-zinc-500">Calle Triunfo 387, San Blas, Cusco - Perú</span>
+              <span className="text-xs text-zinc-500">Quito, Ecuador</span>
             </div>
           </div>
 

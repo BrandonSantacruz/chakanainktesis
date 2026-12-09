@@ -29,8 +29,14 @@ export const AdminController = {
                 WHERE date_trunc('month', fecha_hora) = date_trunc('month', CURRENT_TIMESTAMP);
             `);
 
+            const inventoryRes = await query(`
+                SELECT COUNT(*)::int AS inventory_alerts
+                FROM inventory_items
+                WHERE current_stock <= min_stock;
+            `);
+
             // Distribución de solicitudes por estado
-            const statusMap = { PENDIENTE: 0, COTIZADO: 0, CITADO: 0, RECHAZADO: 0 };
+            const statusMap = { PENDIENTE: 0, COTIZADO: 0, APROBADA: 0, CITADO: 0, RECHAZADO: 0 };
             let totalSolicitudes = 0;
             solRes.rows.forEach(r => {
                 statusMap[r.estado] = parseInt(r.total, 10);
@@ -48,6 +54,7 @@ export const AdminController = {
                     citas_mes_actual: parseInt(citRes.rows[0].total_citas_mes, 10),
                     citas_programadas: parseInt(citRes.rows[0].citas_programadas, 10),
                     citas_completadas: parseInt(citRes.rows[0].citas_completadas, 10),
+                    inventory_alerts: inventoryRes.rows[0].inventory_alerts,
                 }
             });
         } catch (error) {

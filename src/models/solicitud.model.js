@@ -1,6 +1,50 @@
-import { query } from '../config/db.js';
+import { pool, query } from '../config/db.js';
+import { writeAuditLog } from '../services/audit.service.js';
 
 export const SolicitudModel = {
+    async approveQuoteByCode(code) {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            const found = await client.query(
+                'SELECT id, codigo_seguimiento, estado FROM solicitudes WHERE UPPER(codigo_seguimiento) = UPPER($1) FOR UPDATE',
+                [code]
+            );
+            if (!found.rowCount) {
+                const error = new Error('No se encontró una solicitud con ese código.');
+                error.statusCode = 404;
+                throw error;
+            }
+            const request = found.rows[0];
+            if (request.estado !== 'COTIZADO') {
+                const error = new Error('La cotización solo puede aprobarse cuando su estado es COTIZADO.');
+                error.statusCode = 409;
+                throw error;
+            }
+            const updated = await client.query(
+                "UPDATE solicitudes SET estado = 'APROBADA' WHERE id = $1 RETURNING *",
+                [request.id]
+            );
+            await writeAuditLog(client, {
+                action: 'QUOTE_APPROVED_BY_CLIENT', entityType: 'solicitud', entityId: request.id,
+                details: { codigo_seguimiento: request.codigo_seguimiento }
+            });
+            await client.query('COMMIT');
+            return updated.rows[0];
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
+    },
+    async isAssignedToArtist(solicitudId, tatuadorId) {
+        const result = await query(
+            'SELECT 1 FROM solicitudes WHERE id = $1 AND tatuador_sugerido_id = $2 LIMIT 1',
+            [solicitudId, tatuadorId]
+        );
+        return result.rowCount > 0;
+    },
     /**
      * Crea una solicitud de cotización (Cliente sin cuenta)
      */
@@ -11,6 +55,7 @@ export const SolicitudModel = {
         descripcion_idea,
         zona_cuerpo,
         tamano_cm,
+        estimated_date,
         imagen_referencia_url,
         estilo_sugerido_id,
         tatuador_sugerido_id,
@@ -18,10 +63,10 @@ export const SolicitudModel = {
         const sql = `
             INSERT INTO solicitudes (
                 codigo_seguimiento, nombre_cliente, contacto_cliente,
-                descripcion_idea, zona_cuerpo, tamano_cm,
+                descripcion_idea, zona_cuerpo, tamano_cm, estimated_date,
                 imagen_referencia_url, estilo_sugerido_id, tatuador_sugerido_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             RETURNING *;
         `;
         const params = [
@@ -31,6 +76,7 @@ export const SolicitudModel = {
             descripcion_idea,
             zona_cuerpo,
             tamano_cm,
+            estimated_date || null,
             imagen_referencia_url || null,
             estilo_sugerido_id || null,
             tatuador_sugerido_id || null,
@@ -53,6 +99,7 @@ export const SolicitudModel = {
                 s.descripcion_idea,
                 s.zona_cuerpo,
                 s.tamano_cm,
+                s.estimated_date,
                 s.imagen_referencia_url,
                 s.estado AS estado_solicitud,
                 s.fecha_creacion,
@@ -67,8 +114,11 @@ export const SolicitudModel = {
                 c.fecha_emision AS cotizacion_fecha,
                 ci.id AS cita_id,
                 ci.fecha_hora AS fecha_cita,
+                ci.fecha_hora AS fecha_cita_programada,
                 ci.duracion_estimada_minutos,
-                ci.estado_cita
+                ci.estado_cita,
+                ci.tatuador_id AS tatuador_asignado_id,
+                (SELECT nombre FROM usuarios WHERE id = ci.tatuador_id) AS tatuador_asignado
             FROM solicitudes s
             LEFT JOIN estilos e ON s.estilo_sugerido_id = e.id
             LEFT JOIN usuarios u ON s.tatuador_sugerido_id = u.id
@@ -89,10 +139,19 @@ export const SolicitudModel = {
             SELECT 
                 s.*,
                 e.nombre_estilo,
-                u.nombre AS tatuador_asignado_nombre
+                u.nombre AS tatuador_asignado_nombre,
+                latest_quote.id AS cotizacion_id,
+                latest_quote.precio_estimado
             FROM solicitudes s
             LEFT JOIN estilos e ON s.estilo_sugerido_id = e.id
             LEFT JOIN usuarios u ON s.tatuador_sugerido_id = u.id
+            LEFT JOIN LATERAL (
+                SELECT c.id, c.precio_estimado
+                FROM cotizaciones c
+                WHERE c.solicitud_id = s.id
+                ORDER BY c.fecha_emision DESC
+                LIMIT 1
+            ) latest_quote ON TRUE
             WHERE 1=1
         `;
         const params = [];
@@ -120,14 +179,14 @@ export const SolicitudModel = {
     /**
      * Actualiza el estado de una solicitud
      */
-    async updateStatus(id, nuevoEstado) {
+    async updateStatus(id, nuevoEstado, tatuadorId = null) {
         const sql = `
             UPDATE solicitudes
             SET estado = $1
-            WHERE id = $2
+            WHERE id = $2 AND ($3::uuid IS NULL OR tatuador_sugerido_id = $3)
             RETURNING *;
         `;
-        const res = await query(sql, [nuevoEstado, id]);
+        const res = await query(sql, [nuevoEstado, id, tatuadorId]);
         return res.rows[0] || null;
     },
 

@@ -9,6 +9,7 @@ router.use(authenticateToken);
 
 // Emitir nueva cotización (TATUADOR y ADMIN)
 router.post('/', authorizeRoles('ADMIN', 'TATUADOR'), CotizacionesController.create);
+router.put('/:id', authorizeRoles('ADMIN', 'TATUADOR'), CotizacionesController.update);
 
 // Ver cotizaciones asignadas al tatuador autenticado
 router.get('/mis-cotizaciones', authorizeRoles('TATUADOR'), CotizacionesController.getMyQuotes);

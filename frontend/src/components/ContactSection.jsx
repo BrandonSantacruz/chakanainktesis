@@ -3,7 +3,7 @@ import { MapPin, Phone, Mail, Clock, MessageCircle, Shield, Award } from 'lucide
 
 export const ContactSection = () => {
   return (
-    <section className="py-20 relative bg-dark-950">
+    <section className="py-12 sm:py-16 relative bg-dark-950">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
@@ -17,7 +17,7 @@ export const ContactSection = () => {
               VISÍTANOS EN NUESTRO ATELIER
             </h2>
             <p className="mt-4 text-zinc-400 text-base leading-relaxed">
-              Ubicados en el corazón histórico de Cusco, diseñamos un espacio íntimo, privado y relajante con luz natural y los más rigurosos protocolos sanitarios de bioseguridad.
+              En Quito, Ecuador, diseñamos un espacio íntimo, privado y relajante con luz natural y rigurosos protocolos de bioseguridad.
             </p>
 
             <div className="mt-8 space-y-4">
@@ -27,7 +27,7 @@ export const ContactSection = () => {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white">Dirección</h4>
-                  <p className="text-xs text-zinc-300 mt-0.5">Calle Triunfo 387, Barrio de San Blas, Cusco - Perú</p>
+                  <p className="text-xs text-zinc-300 mt-0.5">Quito, Ecuador</p>
                 </div>
               </div>
 
@@ -79,8 +79,11 @@ export const ContactSection = () => {
                 rel="noreferrer"
                 className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-bold text-sm bg-dark-850 hover:bg-dark-800 border border-white/10 hover:border-gold-500/40 text-gold-400 hover:text-white transition-all shadow-lg active:scale-95"
               >
-                <span>Instagram Oficial</span>
+                <span>Instagram @chakanaink593</span>
               </a>
+              <a href="https://www.instagram.com/steveblackink/" target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 px-4 py-3 rounded-xl text-sm border border-white/10 text-zinc-300 hover:text-gold-300 hover:border-gold-500/40 transition-colors">Instagram @steveblackink</a>
+              <a href="https://www.tiktok.com/@jotastattoo" target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 px-4 py-3 rounded-xl text-sm border border-white/10 text-zinc-300 hover:text-white hover:border-gold-500/40 transition-colors">TikTok @jotastattoo</a>
+              <a href="https://www.tiktok.com/@steveblackink" target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 px-4 py-3 rounded-xl text-sm border border-white/10 text-zinc-300 hover:text-white hover:border-gold-500/40 transition-colors">TikTok @steveblackink</a>
             </div>
           </div>
 
@@ -100,7 +103,7 @@ export const ContactSection = () => {
                   <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Estudio Abierto & Operativo</span>
                 </div>
                 <h5 className="font-cinzel text-lg font-bold text-white mt-1">Chakana Ink Tattoo Studio & Atelier</h5>
-                <p className="text-xs text-zinc-400 mt-1">San Blas, Cusco. Tu lugar seguro para crear arte corporal eterno.</p>
+                <p className="text-xs text-zinc-400 mt-1">Quito, Ecuador. Tu lugar seguro para crear arte corporal.</p>
               </div>
             </div>
           </div>

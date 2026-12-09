@@ -84,6 +84,7 @@ export const PortafolioController = {
 
             const nuevaPieza = await PortafolioModel.create({
                 tatuador_id,
+                actor_user_id: req.user.id,
                 estilo_id,
                 titulo,
                 descripcion,
@@ -96,6 +97,23 @@ export const PortafolioController = {
                 message: 'Obra agregada exitosamente al portafolio',
                 data: nuevaPieza,
             });
+        } catch (error) {
+            next(error);
+        }
+    },
+
+    async update(req, res, next) {
+        try {
+            const { estilo_id, titulo, descripcion, imagen_url, embedding_vectorial } = req.body;
+            if (!estilo_id || !titulo || !imagen_url) {
+                return res.status(400).json({ success: false, message: 'estilo_id, titulo e imagen_url son campos obligatorios' });
+            }
+            const item = await PortafolioModel.update({
+                id: req.params.id, actor_user_id: req.user.id,
+                owner_artist_id: req.user.rol === 'TATUADOR' ? req.user.id : null,
+                estilo_id, titulo, descripcion, imagen_url, embedding_vectorial,
+            });
+            return res.status(200).json({ success: true, message: 'Obra actualizada en el portafolio.', data: item });
         } catch (error) {
             next(error);
         }

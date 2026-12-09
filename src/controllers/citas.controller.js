@@ -1,5 +1,6 @@
 import { AgendaService } from '../services/agenda.service.js';
 import { CitaModel } from '../models/cita.model.js';
+import { CotizacionModel } from '../models/cotizacion.model.js';
 
 export const CitasController = {
     /**
@@ -9,11 +10,19 @@ export const CitasController = {
         try {
             const { cotizacion_id, fecha_hora, duracion_estimada_minutos, notas_cita } = req.body;
 
+            if (req.user.rol === 'TATUADOR') {
+                const ownedQuote = await CotizacionModel.findById(cotizacion_id, req.user.id);
+                if (!ownedQuote) {
+                    return res.status(403).json({ success: false, message: 'Solo puedes agendar cotizaciones asignadas a tu perfil.' });
+                }
+            }
+
             const tatuador_id = req.user.rol === 'TATUADOR' ? req.user.id : (req.body.tatuador_id || req.user.id);
 
             const nuevaCita = await AgendaService.scheduleAppointment({
                 cotizacion_id,
                 tatuador_id,
+                actor_user_id: req.user.id,
                 fecha_hora,
                 duracion_estimada_minutos: duracion_estimada_minutos ? Number(duracion_estimada_minutos) : 180,
                 notas_cita,
@@ -72,7 +81,12 @@ export const CitasController = {
                 });
             }
 
-            const updated = await CitaModel.updateStatus(id, estado_cita);
+            const updated = await CitaModel.updateStatus(
+                id,
+                estado_cita,
+                req.user.rol === 'TATUADOR' ? req.user.id : null,
+                req.user.id
+            );
             if (!updated) {
                 return res.status(404).json({ success: false, message: 'Cita no encontrada' });
             }

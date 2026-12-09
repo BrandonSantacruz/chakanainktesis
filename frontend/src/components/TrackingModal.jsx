@@ -33,6 +33,12 @@ export const TrackingModal = ({ isOpen, onClose, trackingData, onGoToTracking })
           <CheckCircle2 className="w-10 h-10 text-black stroke-[2.5]" />
         </div>
 
+        {trackingData.estimated_date && (
+          <p className="-mt-2 mb-5 text-center text-sm text-zinc-300">
+            Fecha estimada deseada: <strong className="text-gold-400">{new Date(`${trackingData.estimated_date.slice(0, 10)}T00:00:00`).toLocaleDateString('es-EC')}</strong>
+          </p>
+        )}
+
         {/* MENSAJE DE ÉXITO */}
         <div className="text-center">
           <span className="text-xs font-bold text-gold-400 uppercase tracking-widest">

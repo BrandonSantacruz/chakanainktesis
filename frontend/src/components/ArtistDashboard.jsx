@@ -11,84 +11,85 @@ import {
   Settings,
   DollarSign,
   AlertCircle,
-  ArrowRight
+  LogOut,
+  Package
 } from 'lucide-react';
 import { QuoteModal } from './QuoteModal.jsx';
 import { api } from '../services/api.js';
 import { getArtistAvatar, handleImageFallback, normalizeImagePath } from '../utils/imagePaths.js';
+import { ApiErrorBanner } from './ApiErrorBanner.jsx';
+import { AvailabilityEditor } from './AvailabilityEditor.jsx';
 
-export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) => {
-  // Tatuador activo seleccionado para pruebas (Mateo o Valentina)
-  const [currentArtistId, setCurrentArtistId] = useState(artists[0]?.id || '22222222-2222-2222-2222-222222222222');
+export const ArtistDashboard = ({ artists, token, user, onLogout }) => {
+  const currentArtistId = user?.id;
   const [activeTab, setActiveTab] = useState('solicitudes'); // 'solicitudes' | 'agenda' | 'disponibilidad'
   
   const [requests, setRequests] = useState([]);
   const [appointments, setAppointments] = useState([]);
+  const [portfolio, setPortfolio] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [selectedRequestForQuote, setSelectedRequestForQuote] = useState(null);
 
-  // Configuración de disponibilidad semanal del tatuador
-  const [availability, setAvailability] = useState({
-    diasLaborales: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
-    horarioInicio: '10:00',
-    horarioFin: '19:00',
-    maxCitasPorDia: 2,
-    tiempoBufferMinutos: 30,
-  });
-
-  const activeArtist = artists.find((a) => a.id === currentArtistId) || artists[0];
+  const activeArtist = artists.find((a) => a.id === currentArtistId) || user;
 
   // Cargar solicitudes asignadas y citas del tatuador
   useEffect(() => {
     loadArtistData();
-  }, [currentArtistId]);
+  }, [currentArtistId, token]);
 
   const loadArtistData = async () => {
     setLoading(true);
+    setErrorMessage('');
     try {
-      const [reqs, appts] = await Promise.all([
-        api.getRequests({ tatuadorId: currentArtistId }),
-        api.getArtistSchedule(currentArtistId),
+      const [reqs, appts, works] = await Promise.all([
+        api.getRequests({}, token, 'TATUADOR'),
+        api.getArtistSchedule(currentArtistId, token, 'TATUADOR'),
+        api.getPortfolio(currentArtistId),
       ]);
       setRequests(reqs);
       setAppointments(appts);
+      setPortfolio(works);
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudieron cargar tus solicitudes y citas.');
     } finally {
       setLoading(false);
     }
   };
+  const displayedRequests = activeTab === 'cotizaciones' ? requests.filter((request) => request.estado === 'COTIZADO') : requests;
 
   // Emitir cotización técnica
   const handleQuoteSubmit = async (quoteData) => {
+    setErrorMessage('');
     try {
-      await api.submitQuote({
+      const quote = await api.submitQuote({
         ...quoteData,
         tatuador_id: currentArtistId,
-      });
+      }, token, 'TATUADOR');
 
       // Actualizar estado en el frontend
       setRequests((prev) =>
         prev.map((r) =>
           r.id === quoteData.solicitud_id
-            ? { ...r, estado: 'COTIZADO', precio_estimado: quoteData.precio_estimado }
+            ? { ...r, estado: 'COTIZADO', cotizacion_id: quote.id, precio_estimado: quoteData.precio_estimado }
             : r
         )
       );
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudo guardar la cotización.');
     }
   };
 
   // Actualizar estado de una cita (COMPLETADA, CANCELADA)
   const handleUpdateCitaStatus = async (citaId, nuevoEstado) => {
+    setErrorMessage('');
     try {
-      await api.updateAppointmentStatus(citaId, nuevoEstado);
+      await api.updateAppointmentStatus(citaId, nuevoEstado, token, 'TATUADOR');
       setAppointments((prev) =>
         prev.map((c) => (c.id === citaId ? { ...c, estado_cita: nuevoEstado } : c))
       );
     } catch (err) {
-      console.error(err);
+      setErrorMessage(err.message || 'No se pudo actualizar la cita.');
     }
   };
 
@@ -120,77 +121,32 @@ export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) 
           </div>
         </div>
 
-        {/* CAMBIO DE ARTISTA (SIMULADOR DE SESIÓN) */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 bg-dark-950 p-1 rounded-xl border border-white/10 text-xs">
-            <span className="text-zinc-500 pl-2 font-medium">Ver como:</span>
-            {artists.map((a) => (
-              <button
-                key={a.id}
-                onClick={() => setCurrentArtistId(a.id)}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
-                  currentArtistId === a.id
-                    ? 'bg-gold-500 text-black shadow-md'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                {a.nombre.split(' ')[0]}
-              </button>
-            ))}
-          </div>
-
-          <button
-            onClick={onSwitchToAdmin}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-zinc-300 border border-white/10 hover:border-gold-500/30 transition-all"
-          >
-            Ir a Panel Admin →
-          </button>
-        </div>
-      </div>
-
-      {/* PESTAÑAS DE NAVEGACIÓN DEL TATUADOR */}
-      <div className="flex items-center gap-2 border-b border-white/10 pb-4 mb-8">
-        <button
-          onClick={() => setActiveTab('solicitudes')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'solicitudes'
-              ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20'
-              : 'bg-dark-850 text-zinc-400 hover:text-white border border-white/5'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Solicitudes Asignadas ({requests.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('agenda')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'agenda'
-              ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20'
-              : 'bg-dark-850 text-zinc-400 hover:text-white border border-white/5'
-          }`}
-        >
-          <Calendar className="w-4 h-4" />
-          <span>Agenda & Citas ({appointments.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('disponibilidad')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'disponibilidad'
-              ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20'
-              : 'bg-dark-850 text-zinc-400 hover:text-white border border-white/5'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-          <span>Disponibilidad & Horarios</span>
+        <button onClick={onLogout} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-zinc-300 hover:bg-white/10">
+          <LogOut className="w-4 h-4" />Cerrar sesión
         </button>
       </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
+        <aside className="rounded-2xl glass-panel border border-white/10 p-3 lg:sticky lg:top-24">
+          <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2" aria-label="Secciones del panel del tatuador">
+            {[
+              ['solicitudes', 'Solicitudes', FileText],
+              ['cotizaciones', 'Cotizaciones', DollarSign],
+              ['agenda', 'Agenda y Disponibilidad', Calendar],
+              ['portafolio', 'Portafolio', Layers],
+            ].map(([id, label, Icon]) => <button key={id} onClick={() => setActiveTab(id)} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-left text-xs sm:text-sm font-semibold transition-colors ${activeTab === id ? 'bg-gold-500 text-black' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
+              <Icon className="w-4 h-4 shrink-0" /><span>{label}</span>
+            </button>)}
+          </nav>
+        </aside>
+        <main className="min-w-0">
+          <ApiErrorBanner message={errorMessage} onRetry={loadArtistData} />
+          {loading && <p className="mb-4 text-sm text-zinc-400">Cargando datos del panel…</p>}
 
       {/* CONTENIDO 1: SOLICITUDES ASIGNADAS */}
-      {activeTab === 'solicitudes' && (
+      {(activeTab === 'solicitudes' || activeTab === 'cotizaciones') && (
         <div className="space-y-4 animate-fadeIn">
-          {requests.length === 0 ? (
+          {displayedRequests.length === 0 ? (
             <div className="text-center py-16 rounded-3xl glass-panel border border-white/10">
               <FileText className="w-12 h-12 text-zinc-600 mx-auto mb-3" />
               <h4 className="text-lg font-bold text-white">No tienes solicitudes asignadas en este momento</h4>
@@ -198,7 +154,7 @@ export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) 
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {requests.map((req) => (
+              {displayedRequests.map((req) => (
                 <div
                   key={req.id}
                   className="rounded-3xl glass-panel border border-white/10 hover:border-gold-500/30 p-6 flex flex-col justify-between transition-all group"
@@ -366,117 +322,20 @@ export const ArtistDashboard = ({ artists, onSwitchToAdmin, onSwitchToPublic }) 
               </div>
             ))}
           </div>
+          <AvailabilityEditor artistId={currentArtistId} artistName={activeArtist?.nombre} token={token} />
         </div>
       )}
 
-      {/* CONTENIDO 3: CONFIGURACIÓN DE DISPONIBILIDAD */}
-      {activeTab === 'disponibilidad' && (
-        <div className="max-w-2xl mx-auto rounded-3xl glass-panel p-6 sm:p-8 border border-white/10 animate-fadeIn">
-          <div className="mb-6">
-            <h3 className="text-xl font-cinzel font-bold text-white">Configurar Horarios de Atención</h3>
-            <p className="text-xs text-zinc-400 mt-1">
-              Define los días de la semana y los turnos en los que el administrador podrá agendar citas en tu calendario.
-            </p>
-          </div>
+      {activeTab === 'portafolio' && <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+        {portfolio.map((piece) => <article key={piece.id} className="overflow-hidden rounded-2xl glass-panel border border-white/10">
+          <img src={normalizeImagePath(piece.imagen_url)} alt={piece.titulo || 'Diseño del portafolio'} onError={handleImageFallback} className="h-56 w-full object-cover" />
+          <div className="p-4"><h3 className="font-semibold text-white">{piece.titulo}</h3><p className="mt-1 text-sm text-zinc-400">{piece.estilo_nombre || piece.estilo}</p></div>
+        </article>)}
+        {portfolio.length === 0 && <p className="text-sm text-zinc-400">No hay diseños disponibles en tu portafolio.</p>}
+      </section>}
 
-          <div className="space-y-6">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
-                Días de Trabajo en el Atelier
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map((dia) => {
-                  const isSelected = availability.diasLaborales.includes(dia);
-                  return (
-                    <button
-                      key={dia}
-                      type="button"
-                      onClick={() => {
-                        const updated = isSelected
-                          ? availability.diasLaborales.filter((d) => d !== dia)
-                          : [...availability.diasLaborales, dia];
-                        setAvailability({ ...availability, diasLaborales: updated });
-                      }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                        isSelected
-                          ? 'bg-gold-500 text-black shadow-md'
-                          : 'bg-dark-950 text-zinc-400 hover:text-white border border-white/10'
-                      }`}
-                    >
-                      {dia}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
-                  Hora de Apertura
-                </label>
-                <input
-                  type="time"
-                  value={availability.horarioInicio}
-                  onChange={(e) => setAvailability({ ...availability, horarioInicio: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl bg-dark-950 border border-white/10 text-white text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
-                  Hora de Cierre
-                </label>
-                <input
-                  type="time"
-                  value={availability.horarioFin}
-                  onChange={(e) => setAvailability({ ...availability, horarioFin: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl bg-dark-950 border border-white/10 text-white text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
-                  Máximo de Citas / Día
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="4"
-                  value={availability.maxCitasPorDia}
-                  onChange={(e) => setAvailability({ ...availability, maxCitasPorDia: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl bg-dark-950 border border-white/10 text-white text-sm font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
-                  Descanso entre Citas (min)
-                </label>
-                <input
-                  type="number"
-                  step="15"
-                  value={availability.tiempoBufferMinutos}
-                  onChange={(e) => setAvailability({ ...availability, tiempoBufferMinutos: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-xl bg-dark-950 border border-white/10 text-white text-sm font-bold"
-                />
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => alert('¡Disponibilidad y horarios guardados correctamente!')}
-                className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-gold-400 to-amber-500 text-black hover:brightness-110 active:scale-95 transition-all shadow-md"
-              >
-                Guardar Configuración de Horario
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </main>
+      </div>
 
       {/* MODAL PARA COTIZAR TÉCNICAMENTE */}
       <QuoteModal

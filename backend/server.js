@@ -1,10 +1,12 @@
 import app from './app.js';
 import { testConnection, pool } from './config/db.js';
+import { ensureDemoUsers } from '../src/services/seedUsers.service.js';
 
 const PORT = process.env.PORT || 4000;
 
 export const startServer = async () => {
     await testConnection();
+    await ensureDemoUsers();
 
     const server = app.listen(PORT, () => {
         console.log(`=================================================`);

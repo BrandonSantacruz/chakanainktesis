@@ -3,6 +3,7 @@ import { query } from '../config/db.js';
 
 const HF_MODEL = 'sentence-transformers/clip-ViT-B-32';
 const HF_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_MODEL}`;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
 // ==============================================================================
 // 1. UTILIDADES VECTORIALES & MATEMÁTICAS
@@ -93,8 +94,9 @@ const ZONE_KEYWORDS = {
  * Validador heurístico local de respaldo para la Fase 1
  */
 function localGuardianValidator({ zona_cuerpo, descripcion }) {
-    const text = (descripcion || '').toLowerCase().trim();
-    const zone = (zona_cuerpo || '').toLowerCase().trim();
+    const normalize = (value) => (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const text = normalize(descripcion);
+    const zone = normalize(zona_cuerpo);
 
     // Regla c) Si la descripción está vacía pero hay zona seleccionada: VÁLIDO (0 tokens consumidos)
     if (!text) {
@@ -125,25 +127,29 @@ function localGuardianValidator({ zona_cuerpo, descripcion }) {
     }
 
     // Regla a) Verificación de contradicción anatómica
-    const mentionedZones = [];
-    for (const [zoneKey, keywords] of Object.entries(ZONE_KEYWORDS)) {
-        for (const kw of keywords) {
-            const regex = new RegExp(`\\b${kw}\\b`, 'i');
-            if (regex.test(text)) {
-                mentionedZones.push(zoneKey);
-                break;
-            }
-        }
-    }
+    const normalizedKeywords = Object.fromEntries(Object.entries(ZONE_KEYWORDS).map(([key, keywords]) => [
+        key,
+        keywords.map(normalize)
+    ]));
+    const hasTerm = (source, term) => {
+        const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(^|[^a-z0-9])${escapedTerm}($|[^a-z0-9])`).test(source);
+    };
+    const mentionedZones = Object.entries(normalizedKeywords)
+        .filter(([, keywords]) => keywords.some((keyword) => hasTerm(text, keyword)))
+        .map(([key]) => key);
+    const selectedZones = Object.entries(normalizedKeywords)
+        .filter(([, keywords]) => keywords.some((keyword) => hasTerm(zone, keyword)))
+        .map(([key]) => key);
 
-    if (mentionedZones.length > 0 && zone) {
-        const matchesSelected = mentionedZones.some((mz) => zone.includes(mz));
-        if (!matchesSelected) {
-            const conflictingMention = mentionedZones[0];
+    if (mentionedZones.length && selectedZones.length) {
+        const conflictingMention = mentionedZones.find((mentioned) => !selectedZones.includes(mentioned));
+        if (conflictingMention) {
+            const mentionedLabel = normalizedKeywords[conflictingMention].find((keyword) => hasTerm(text, keyword)) || conflictingMention;
             return {
-                isValid: true,
+                isValid: false,
                 hasContradiction: true,
-                errorMessage: `Has seleccionado la zona "${zona_cuerpo}", pero en tu descripción mencionas "${conflictingMention}". Por favor verifica la zona anatómica deseada o ajusta el texto de tu solicitud.`
+                errorMessage: `Seleccionaste "${zona_cuerpo}", pero en tu descripción mencionas "${mentionedLabel}". Por favor corrige la zona del cuerpo o tu descripción.`
             };
         }
     }
@@ -178,6 +184,9 @@ export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
         };
     }
 
+    const localCheck = localGuardianValidator({ zona_cuerpo: zoneInput, descripcion: textInput });
+    if (!localCheck.isValid || localCheck.hasContradiction) return localCheck;
+
     const geminiKey = process.env.GEMINI_API_KEY;
 
     if (!geminiKey || geminiKey === 'your_gemini_api_key_here') {
@@ -187,7 +196,7 @@ export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
     try {
         const genAI = new GoogleGenerativeAI(geminiKey);
         const model = genAI.getGenerativeModel({
-            model: 'gemini-2.5-flash',
+            model: GEMINI_MODEL,
             generationConfig: {
                 responseMimeType: 'application/json',
                 temperature: 0.1
@@ -203,7 +212,7 @@ Respond ONLY with a valid JSON using this exact structure:
 }
 
 Strict Rules:
-1. Contradiction Check: If DescriptionText explicitly mentions an anatomical body part different from SelectedZone (e.g. SelectedZone='Pecho / Clavícula' and DescriptionText mentions mano, pierna, pie, cuello, etc.), set "hasContradiction": true and explain in Spanish in "errorMessage".
+1. Contradiction Check: If DescriptionText explicitly mentions any anatomical body part not included in SelectedZone, set "hasContradiction": true and explain the mismatch in Spanish in "errorMessage".
 2. Relevance Check: If DescriptionText is completely unrelated to tattoos or art (e.g. cooking recipes, shoes, programming code, buying cars), set "isValid": false and explain in Spanish in "errorMessage" that only tattoo quotes are supported.
 3. Zone-only / Normal: If valid and matches SelectedZone, set "isValid": true, "hasContradiction": false, "errorMessage": "".`;
 
@@ -305,7 +314,7 @@ export async function generateGeminiAdvisory({ topMatch, tamano, zonaCuerpo, des
 
     try {
         const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
 
         const prompt = `Eres un asesor de Chakana Ink. Recomienda este tatuaje encontrado:
 - Estilo: ${topMatch.nombre_estilo}
@@ -388,6 +397,8 @@ async function fetchActiveAiCatalog() {
                 FROM portafolio p
                 JOIN estilos e ON e.id = p.estilo_id AND e.activo = true
                 JOIN usuarios u ON u.id = p.tatuador_id AND u.activo = true
+                    AND LOWER(BTRIM(u.nombre)) NOT IN ('administrador chakana ink', 'tatuador chakana ink')
+                    AND LOWER(BTRIM(u.email)) NOT IN ('admin@chakanaink.com', 'tatuador@chakanaink.com')
                 LEFT JOIN LATERAL (
                     SELECT string_agg(DISTINCT es.nombre_estilo, ', ' ORDER BY es.nombre_estilo) AS lista
                     FROM tatuadores_estilos te
@@ -408,6 +419,8 @@ async function fetchActiveAiCatalog() {
                     WHERE te.tatuador_id = u.id
                 ) especialidades ON true
                 WHERE u.activo = true AND u.rol::text IN ('ADMIN', 'TATUADOR')
+                  AND LOWER(BTRIM(u.nombre)) NOT IN ('administrador chakana ink', 'tatuador chakana ink')
+                  AND LOWER(BTRIM(u.email)) NOT IN ('admin@chakanaink.com', 'tatuador@chakanaink.com')
             ), '[]'::jsonb) AS artistas
     `);
     const catalog = result.rows[0];
@@ -423,21 +436,41 @@ function extractJson(text) {
     return JSON.parse(clean);
 }
 
+function artistPreferenceFromDescription(description) {
+    const text = (description || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/blackwork|neotradicional|neotrad|tinta negra|dotwork/.test(text)) return 'stev';
+    if (/fine[\s-]*line|lineas? finas?|trazos? finos?|realismo|realista|retrato|color(?:es)?|azul|verde/.test(text)) return 'josue';
+    return null;
+}
+
 function fallbackCatalogMatch(catalog, zona, descripcion, imageVector = null) {
     const normalized = (value) => (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const tokens = normalized(`${zona} ${descripcion}`).split(/[^a-z0-9]+/).filter((token) => token.length > 2);
+    const userIntent = normalized(descripcion);
+    const artistStyleSignals = [
+        { intent: /fine[\s-]*line|lineas?\s+finas?|trazos?\s+finos?|minimalista|botanic[oa]/, style: /fine\s*line/, artist: /josue/ },
+        { intent: /realismo|realista|retrato|fotografic[oa]|sombreado|sombras?|color(?:es)?|azul|verde/, style: /realismo|neotradicional/, artist: /josue/ },
+        { intent: /blackwork|tinta\s+negra|alto\s+contraste|geometria\s+sagrada|dotwork/, style: /blackwork/, artist: /stev/ },
+        { intent: /neotradicional|neotrad|tradicional|ornamental|mistic[oa]/, style: /neotradicional/, artist: /stev/ },
+    ].filter((signal) => signal.intent.test(userIntent));
     const ranked = catalog.portfolio.map((piece) => {
         let score = 0;
         const text = normalized(`${piece.zona_cuerpo} ${piece.titulo} ${piece.descripcion} ${piece.nombre_estilo} ${piece.especialidad}`);
         for (const token of tokens) if (text.includes(token)) score += token.length > 5 ? 2 : 1;
         if (zona && normalized(piece.zona_cuerpo).includes(normalized(zona))) score += 8;
+        const styleAndArtist = normalized(`${piece.nombre_estilo} ${piece.especialidad}`);
+        const artistName = normalized(piece.tatuador_nombre);
+        for (const signal of artistStyleSignals) {
+            if (signal.style.test(styleAndArtist)) score += 10;
+            if (signal.artist.test(artistName)) score += 5;
+        }
         if (imageVector) {
             try {
                 const vector = parseVector(piece.embedding_vectorial);
-                if (vector.length === imageVector.length) score += calculateCosineSimilarity(imageVector, vector) * 10;
+                if (vector.length === imageVector.length) score += calculateCosineSimilarity(imageVector, vector) * 8;
             } catch { /* no usable stored vector */ }
         }
-        return { ...piece, similitud_score: Math.max(0, Math.min(1, score / 20)) };
+        return { ...piece, similitud_score: Math.max(0, Math.min(1, score / 40)) };
     }).sort((a, b) => b.similitud_score - a.similitud_score);
     return ranked[0] || null;
 }
@@ -469,7 +502,7 @@ function filterCatalogByZone(portfolio, zone) {
     if (exactMatches.length) return exactMatches;
 
     const category = getZoneCategory(zone);
-    if (!category) return portfolio;
+    if (!category) return [];
     const subzone = /intern[oa]|extern[oa]/.exec(normalize(zone))?.[0];
     return portfolio.filter((piece) => {
         const pieceZone = normalize(piece.zona_cuerpo);
@@ -479,23 +512,27 @@ function filterCatalogByZone(portfolio, zone) {
     });
 }
 
-async function selectRecommendationWithGemini({ catalog, zona, descripcion, imageBase64, preferredPiece }) {
+async function selectRecommendationWithGemini({ catalog, zona, descripcion, tamano, imageBase64, preferredPiece }) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return null;
 
     const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
-        model: 'gemini-2.5-flash',
+        model: GEMINI_MODEL,
         generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
     });
     const candidates = catalog.portfolio.map(({ embedding_vectorial, ...piece }) => piece);
     const prompt = `Eres asesor experto de Chakana Ink. Elige una obra EXISTENTE de la lista y devuelve solo JSON válido.
 Zona anatómica elegida: ${zona || 'no especificada'}
 Descripción exacta del cliente: ${descripcion || 'sin descripción'}
+Tamaño solicitado: ${tamano || 'sin especificar'}
 ${preferredPiece ? `Coincidencia CLIP preferida: ${JSON.stringify({ id: preferredPiece.portafolio_id, titulo: preferredPiece.titulo, estilo: preferredPiece.nombre_estilo, artista: preferredPiece.tatuador_nombre })}` : ''}
 Obras disponibles: ${JSON.stringify(candidates)}
 Artistas activos: ${JSON.stringify(catalog.artists)}
 Estilos activos: ${JSON.stringify(catalog.styles)}
-Selecciona la mejor obra disponible, con su artista y estilo. La justificación debe ser de 3 a 4 líneas breves, entusiastas y naturales, en español. Para imagen inicia naturalmente con "¡Excelente referencia!" e inspecciona la foto real: nombra sus motivos, peso de línea, técnica de sombreado, contraste y composición; explica específicamente por qué el artista y el estilo elegidos son ideales. No inventes detalles. Para texto explica cómo satisface la idea y la zona; para zona sola explica la adaptación anatómica.
+Selecciona la mejor obra disponible, con su artista y estilo. Prioriza la especialidad real del artista frente a una elección genérica: Josué Ink para Fine Line, Realismo y solicitudes de color; Stev Black para Blackwork y Neotradicional. Si el texto describe una de esas técnicas, la obra elegida debe corresponder y recomienda al artista asociado en el catálogo. No elijas siempre al mismo artista. Escribe una recomendación natural, entusiasta y conversacional de 3 a 4 líneas, hablándole directamente al cliente de tú. Usa el tamaño, la zona y el texto exacto indicados.
+Si el texto menciona trazos, grosor de línea, sombras, curación, contraste o cómo se verá en esa zona, respóndele directamente sobre ese detalle técnico y su adaptación a la zona; explica por qué el artista elegido destaca en esa técnica.
+${imageBase64 ? 'Empieza naturalmente con "¡Excelente referencia!" e inspecciona la imagen enviada: describe con precisión los motivos visibles, peso de línea, técnica de sombreado, contraste y composición; conecta lo observado con la obra, estilo y artista elegidos. No inventes detalles.' : ''}
+Usa español natural, evita afirmaciones médicas sobre curación y entrega exactamente 3 o 4 líneas separadas por saltos de línea.
 JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\\nlínea 4"}`;
     const content = imageBase64
         ? [
@@ -508,6 +545,23 @@ JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\
         : prompt;
     const result = await model.generateContent(content);
     return extractJson(result.response.text());
+}
+
+function buildConversationalFallback({ piece, artist, style, zona, descripcion, tamano, hasImage }) {
+    const zone = zona || piece?.zona_cuerpo || 'la zona que elegiste';
+    const details = (descripcion || '').trim();
+    const lowerDetails = details.toLowerCase();
+    const technicalDetail = /traz|l[ií]nea|grosor/.test(lowerDetails)
+        ? 'Tendremos en cuenta los trazos y el grosor que mencionas para que conserven claridad y acompañen bien esa zona.'
+        : /sombra|sombreado|contraste/.test(lowerDetails)
+            ? 'El contraste y las sombras que buscas pueden adaptarse a los volúmenes de esa zona para darles una lectura equilibrada.'
+            : /curaci[oó]n|cicatriz/.test(lowerDetails)
+                ? 'Sobre la curación, tu tatuador podrá orientarte según tu piel y los cuidados indicados para esta zona.'
+                : `La propuesta considera cómo se verá el diseño sobre ${zone} y el formato de ${tamano || 'tu tamaño solicitado'}.`;
+    if (hasImage) {
+        return `¡Excelente referencia! La obra «${piece?.titulo || 'seleccionada'}» de ${artist?.nombre || 'nuestro artista'} es la coincidencia más cercana del catálogo para tu solicitud.\n${technicalDetail}\nEl estilo ${style?.nombre_estilo || 'recomendado'} y la experiencia de ${artist?.nombre || 'este artista'} pueden llevar la composición a ${zone}.`;
+    }
+    return `¡Gracias por contarnos tu idea! Para ${zone}, te recomendamos ${artist?.nombre || 'este artista'} y el estilo ${style?.nombre_estilo || 'seleccionado'}, representados en «${piece?.titulo || 'esta obra'}».\n${details ? `Tu concepto («${details}») se puede traducir en una composición acorde con esta zona.` : `Esta obra del catálogo ofrece una referencia pensada para la anatomía de ${zone}.`}\n${technicalDetail}\nEl tamaño solicitado (${tamano || 'por definir'}) se revisará para mantener proporción y legibilidad.`;
 }
 
 export async function recommendStylesAndArtists({
@@ -526,6 +580,17 @@ export async function recommendStylesAndArtists({
         throw error;
     }
 
+    if (activeText) {
+        const guardian = await validateWithGeminiGuardian({ zona_cuerpo: activeZona, descripcion: activeText });
+        if (!guardian.isValid || guardian.hasContradiction) {
+            const error = new Error(guardian.errorMessage || 'La descripción no coincide con la zona anatómica seleccionada.');
+            error.statusCode = 400;
+            error.isGuardianError = true;
+            error.hasContradiction = Boolean(guardian.hasContradiction);
+            throw error;
+        }
+    }
+
     let catalog;
     try {
         catalog = await fetchActiveAiCatalog();
@@ -541,32 +606,23 @@ export async function recommendStylesAndArtists({
         throw error;
     }
 
-    if (activeText && activeZona && !activeImage) {
-        const guardian = localGuardianValidator({ zona_cuerpo: activeZona, descripcion: activeText });
-        if (guardian.hasContradiction || !guardian.isValid) {
-            const error = new Error(guardian.errorMessage || 'La descripción no coincide con la zona anatómica seleccionada.');
-            error.statusCode = 400;
-            error.isGuardianError = true;
-            throw error;
-        }
-    }
-
     let imageVector = null;
     if (activeImage) {
         imageVector = await getEmbeddingFromHuggingFace({ imageBase64: activeImage });
     }
 
     const zonePortfolio = filterCatalogByZone(catalog.portfolio, activeZona);
-    const selectionCatalog = zonePortfolio.length
-        ? { ...catalog, portfolio: zonePortfolio }
-        : catalog;
-    const preferredPiece = imageVector
-        ? fallbackCatalogMatch(selectionCatalog, activeZona, activeText, imageVector)
-        : null;
+    if (activeZona && !zonePortfolio.length) {
+        const error = new Error('No tenemos obras registradas en esa zona aún.');
+        error.statusCode = 404;
+        throw error;
+    }
+    const selectionCatalog = activeZona ? { ...catalog, portfolio: zonePortfolio } : catalog;
+    const preferredPiece = fallbackCatalogMatch(selectionCatalog, activeZona, activeText, imageVector);
     let geminiChoice = null;
     try {
         geminiChoice = await selectRecommendationWithGemini({
-            catalog: selectionCatalog, zona: activeZona, descripcion: activeText,
+            catalog: selectionCatalog, zona: activeZona, descripcion: activeText, tamano: activeTamano,
             imageBase64: activeImage, preferredPiece
         });
     } catch {
@@ -574,7 +630,17 @@ export async function recommendStylesAndArtists({
     }
 
     const geminiPiece = selectionCatalog.portfolio.find((piece) => piece.portafolio_id === geminiChoice?.obra_id || piece.id === geminiChoice?.obra_id);
-    const bestPiece = geminiPiece || preferredPiece || fallbackCatalogMatch(selectionCatalog, activeZona, activeText);
+    const artistPreference = artistPreferenceFromDescription(activeText);
+    const normalizeArtistName = (value) => (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const preferredArtistPieces = artistPreference
+        ? selectionCatalog.portfolio.filter((piece) => normalizeArtistName(piece.tatuador_nombre).includes(artistPreference))
+        : [];
+    const intentPreferredPiece = preferredArtistPieces.length
+        ? fallbackCatalogMatch({ ...selectionCatalog, portfolio: preferredArtistPieces }, activeZona, activeText, imageVector)
+        : null;
+    const geminiMatchesIntent = !artistPreference || normalizeArtistName(geminiPiece?.tatuador_nombre).includes(artistPreference);
+    const bestPiece = (intentPreferredPiece && !geminiMatchesIntent ? intentPreferredPiece : null)
+        || geminiPiece || intentPreferredPiece || preferredPiece || fallbackCatalogMatch(selectionCatalog, activeZona, activeText, imageVector);
     if (!bestPiece) {
         const error = new Error('No hay obras activas que coincidan con la solicitud.');
         error.statusCode = 404;
@@ -589,10 +655,9 @@ export async function recommendStylesAndArtists({
         biografia: bestPiece.biografia, especialidad: bestPiece.especialidad
     };
     const artistAvatar = artist.nombre?.toLowerCase().includes('stev') ? '/img/tatuadorstevblack.jpeg' : '/img/adtatuadorjosuink.jpeg';
-    const justification = (geminiChoice?.justificacion || buildJustificationReview({
-        tatuadorNombre: artist.nombre, estiloNombre: style.nombre_estilo,
-        zonaCuerpo: activeZona || bestPiece.zona_cuerpo, score: bestPiece.similitud_score || 0.9,
-        tamano: activeTamano
+    const justification = (geminiChoice?.justificacion || buildConversationalFallback({
+        piece: bestPiece, artist, style, zona: activeZona || bestPiece.zona_cuerpo,
+        descripcion: activeText, tamano: activeTamano, hasImage: Boolean(activeImage)
     })).trim();
 
     const topMatch = {
@@ -630,14 +695,16 @@ export async function recommendStylesAndArtists({
         similitud_score: topMatch.similitud_score
     };
     const topStyles = [{ estilo_id: style.id, nombre_estilo: style.nombre_estilo, afinidad_score: topMatch.similitud_score }];
-    const zoneWorks = zonePortfolio.length ? zonePortfolio : catalog.portfolio;
-    const similarWorks = zoneWorks.map((piece) => ({
+    const similarZone = activeZona
+        ? zonePortfolio
+        : catalog.portfolio.filter((piece) => piece.estilo_id === style.id);
+    const similarWorks = similarZone.filter((piece) => piece.portafolio_id !== topMatch.id).map((piece) => ({
         id: piece.portafolio_id, titulo: piece.titulo, descripcion: piece.descripcion,
         imagen_url: piece.imagen_url, estilo_nombre: piece.nombre_estilo,
         estilo_id: piece.estilo_id, tatuador_id: piece.tatuador_id,
         tatuador_nombre: piece.tatuador_nombre, zona_cuerpo: piece.zona_cuerpo,
-        similitud_score: piece.portafolio_id === topMatch.id ? topMatch.similitud_score : 0.75,
-        es_top_match: piece.portafolio_id === topMatch.id
+        similitud_score: 0.75,
+        es_top_match: false
     }));
 
     const data = {
@@ -654,7 +721,7 @@ export async function recommendStylesAndArtists({
         obras_similares_tatuador: similarWorks,
         obras_zona: similarWorks,
         modelo_ia: activeImage ? HF_MODEL : null,
-        motor_generativo: 'google/gemini-2.5-flash'
+        motor_generativo: `google/${GEMINI_MODEL}`
     };
     return { success: true, ...data, justificacion: justification, data };
 }

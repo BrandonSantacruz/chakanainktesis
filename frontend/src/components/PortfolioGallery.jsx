@@ -14,7 +14,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
   });
 
   return (
-    <section id="portafolio" className={`py-20 relative ${isStandaloneView ? 'min-h-[80vh]' : ''}`}>
+    <section id="portafolio" className={`py-12 sm:py-16 relative ${isStandaloneView ? 'min-h-[80vh]' : ''}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* ENCABEZADO */}
@@ -48,7 +48,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setSelectedStyle('ALL')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+              className={`min-h-[44px] px-4 py-3 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
                 selectedStyle === 'ALL'
                   ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20 font-bold'
                   : 'bg-dark-850 text-zinc-300 hover:text-white border border-white/10 hover:border-white/20'
@@ -60,7 +60,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
               <button
                 key={st.id}
                 onClick={() => setSelectedStyle(st.nombre_estilo)}
-                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                className={`min-h-[44px] px-4 py-3 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
                   selectedStyle === st.nombre_estilo
                     ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/20 font-bold'
                     : 'bg-dark-850 text-zinc-300 hover:text-white border border-white/10 hover:border-white/20'

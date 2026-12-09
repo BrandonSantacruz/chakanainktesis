@@ -27,13 +27,16 @@ DO $$ BEGIN
     END IF;
     
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'estado_solicitud') THEN
-        CREATE TYPE estado_solicitud AS ENUM ('PENDIENTE', 'COTIZADO', 'CITADO', 'RECHAZADO');
+        CREATE TYPE estado_solicitud AS ENUM ('PENDIENTE', 'COTIZADO', 'APROBADA', 'CITADO', 'RECHAZADO');
     END IF;
     
     IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'estado_cita') THEN
         CREATE TYPE estado_cita AS ENUM ('PROGRAMADA', 'COMPLETADA', 'CANCELADA');
     END IF;
 END $$;
+
+ALTER TYPE estado_solicitud ADD VALUE IF NOT EXISTS 'APROBADA' AFTER 'COTIZADO';
+
 
 -- ------------------------------------------------------------------------------
 -- 3. Funciones Utilitarias y Disparadores
@@ -107,6 +110,18 @@ CREATE TABLE IF NOT EXISTS usuarios (
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS tiktok_url VARCHAR(255);
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS instagram_url VARCHAR(255);
 
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    action VARCHAR(100) NOT NULL,
+    entity_type VARCHAR(100) NOT NULL,
+    entity_id UUID,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity_created ON audit_logs (entity_type, entity_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_user_created ON audit_logs (user_id, created_at DESC);
+
 -- TABLA: estilos
 -- Catálogo de estilos de tatuaje ofrecidos en el estudio
 CREATE TABLE IF NOT EXISTS estilos (
@@ -160,6 +175,7 @@ CREATE TABLE IF NOT EXISTS solicitudes (
     descripcion_idea TEXT NOT NULL,
     zona_cuerpo VARCHAR(100) NOT NULL,
     tamano_cm VARCHAR(50) NOT NULL,         -- Ej: '15x10 cm' o '15 cm'
+    estimated_date DATE,
     imagen_referencia_url TEXT,
     estilo_sugerido_id UUID REFERENCES estilos(id) ON DELETE SET NULL,
     tatuador_sugerido_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -168,6 +184,8 @@ CREATE TABLE IF NOT EXISTS solicitudes (
     fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_codigo_formato CHECK (codigo_seguimiento ~ '^CHK-[A-Z0-9]{4,10}$')
 );
+
+ALTER TABLE solicitudes ADD COLUMN IF NOT EXISTS estimated_date DATE;
 
 -- TABLA: cotizaciones
 -- Evaluaciones económicas y técnicas emitidas por Admin o Tatuador
@@ -194,6 +212,55 @@ CREATE TABLE IF NOT EXISTS citas (
     notas_cita TEXT,
     fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Inventario y movimientos de existencias
+CREATE TABLE IF NOT EXISTS inventory_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(150) NOT NULL,
+    category VARCHAR(100) NOT NULL,
+    unit VARCHAR(40) NOT NULL,
+    current_stock NUMERIC(12, 3) NOT NULL DEFAULT 0 CHECK (current_stock >= 0),
+    min_stock NUMERIC(12, 3) NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    item_id UUID NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+    movement_type VARCHAR(12) NOT NULL CHECK (movement_type IN ('ENTRADA', 'SALIDA')),
+    quantity NUMERIC(12, 3) NOT NULL CHECK (quantity > 0),
+    reason TEXT,
+    user_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE OR REPLACE FUNCTION fn_inventory_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = CURRENT_TIMESTAMP;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_inventory_items_updated_at ON inventory_items;
+CREATE TRIGGER trg_inventory_items_updated_at
+    BEFORE UPDATE ON inventory_items
+    FOR EACH ROW EXECUTE FUNCTION fn_inventory_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_inventory_movements_item_date
+    ON inventory_movements (item_id, created_at DESC);
+
+-- Disponibilidad semanal por tatuador
+CREATE TABLE IF NOT EXISTS artist_availability (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    artist_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    day_of_week SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6),
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    is_available BOOLEAN NOT NULL DEFAULT true,
+    CONSTRAINT chk_artist_availability_time CHECK (end_time > start_time),
+    CONSTRAINT uq_artist_availability_day UNIQUE (artist_id, day_of_week)
 );
 
 -- ------------------------------------------------------------------------------

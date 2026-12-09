@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar.jsx';
 import { Hero } from './components/Hero.jsx';
+import { StudioConcept } from './components/StudioConcept.jsx';
 import { PortfolioGallery } from './components/PortfolioGallery.jsx';
 import { ArtistsSection } from './components/ArtistsSection.jsx';
 import { ContactSection } from './components/ContactSection.jsx';
@@ -10,11 +11,21 @@ import { TrackingView } from './components/TrackingView.jsx';
 import { ArtistDashboard } from './components/ArtistDashboard.jsx';
 import { AdminDashboard } from './components/AdminDashboard.jsx';
 import { Footer } from './components/Footer.jsx';
+import { StaffLoginModal } from './components/StaffLoginModal.jsx';
+import { FloatingWhatsApp } from './components/FloatingWhatsApp.jsx';
+import { IntroSplash } from './components/IntroSplash.jsx';
 import { api } from './services/api.js';
 import { INITIAL_STYLES, INITIAL_ARTISTS, INITIAL_PORTFOLIO } from './data/initialData.js';
 
 export function App() {
-  const [activeView, setActiveView] = useState('inicio'); // 'inicio' | 'cotizar' | 'rastreo' | 'tatuador' | 'admin'
+  const [introVisible, setIntroVisible] = useState(() => {
+    try { return sessionStorage.getItem('chakana_intro_seen') !== 'true'; } catch { return true; }
+  });
+  const [staffSession, setStaffSession] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem('chakana.staffSession') || 'null'); } catch { return null; }
+  });
+  const [activeView, setActiveView] = useState(() => staffSession?.user?.rol === 'ADMIN' ? 'admin' : staffSession?.user?.rol === 'TATUADOR' ? 'tatuador' : 'inicio');
+  const [staffLoginOpen, setStaffLoginOpen] = useState(false);
   const [styles, setStyles] = useState(INITIAL_STYLES);
   const [artists, setArtists] = useState(INITIAL_ARTISTS);
   const [portfolio, setPortfolio] = useState(INITIAL_PORTFOLIO);
@@ -36,9 +47,9 @@ export function App() {
           api.getArtists(),
           api.getPortfolio(),
         ]);
-        if (fetchedStyles?.length) setStyles(fetchedStyles);
-        if (fetchedArtists?.length) setArtists(fetchedArtists);
-        if (fetchedPortfolio?.length) setPortfolio(fetchedPortfolio);
+        if (Array.isArray(fetchedStyles)) setStyles(fetchedStyles);
+        if (Array.isArray(fetchedArtists)) setArtists(fetchedArtists);
+        if (Array.isArray(fetchedPortfolio)) setPortfolio(fetchedPortfolio);
       } catch (err) {
         console.warn('Cargando con datos locales de inicialización:', err);
       } finally {
@@ -56,6 +67,7 @@ export function App() {
       estilo_id: piece.estilo_id,
       tatuador_id: piece.tatuador_id,
       imagen_url: piece.imagen_url,
+      zona_cuerpo: piece.zona_cuerpo,
     });
     setActiveView('cotizar');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -78,50 +90,41 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleGoToQuote = () => {
+    setPrefilledQuoteData(null);
+    setActiveView('cotizar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <div className="min-h-screen bg-dark-950 text-slate-100 flex flex-col font-sans selection:bg-gold-500 selection:text-black">
+    <div className="min-h-screen overflow-x-clip bg-dark-950 text-slate-100 flex flex-col font-sans selection:bg-gold-500 selection:text-black">
       
-      {/* NAVBAR */}
       <Navbar
         activeView={activeView}
         setActiveView={setActiveView}
         onOpenTracking={() => handleGoToTracking()}
+        onOpenStudio={() => staffSession ? setActiveView(staffSession.user.rol === 'ADMIN' ? 'admin' : 'tatuador') : setStaffLoginOpen(true)}
       />
 
-      {/* CONTENIDO PRINCIPAL SEGÚN VISTA ACTIVA */}
+      {/* 3. CONTENIDO PRINCIPAL SEGÚN VISTA ACTIVA */}
       <main className="flex-1">
+        {/* VISTA HOME: EXCLUSIVAMENTE LANDING PRESENTATION (Hero + Studio Concept + CTA único) */}
         {activeView === 'inicio' && (
-          <>
+          <div className="animate-fadeIn">
             <Hero
-              onGoToQuote={() => {
-                setPrefilledQuoteData(null);
-                setActiveView('cotizar');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onGoToQuote={handleGoToQuote}
               onGoToTracking={() => handleGoToTracking('CHK-8592')}
             />
 
-            <PortfolioGallery
-              portfolio={portfolio}
-              styles={styles}
-              artists={artists}
-              onSelectForQuote={handleSelectPortfolioForQuote}
-              isLoading={isLoadingData}
-            />
-
-            <ArtistsSection
-              artists={artists}
-              onSelectArtistForQuote={handleSelectArtistForQuote}
-              isLoading={isLoadingData}
-            />
+            <StudioConcept onGoToQuote={handleGoToQuote} />
 
             <ContactSection />
 
             <FaqSection />
-          </>
+          </div>
         )}
 
-        {/* VISTA DEDICADA DE PORTAFOLIO */}
+        {/* VISTA DEDICADA DE PORTAFOLIO (SOLO SE RENDERIZA AQUÍ) */}
         {activeView === 'portafolio' && (
           <div className="animate-fadeIn">
             <PortfolioGallery
@@ -135,7 +138,7 @@ export function App() {
           </div>
         )}
 
-        {/* VISTA DEDICADA DE ARTISTAS */}
+        {/* VISTA DEDICADA DE ARTISTAS (SOLO SE RENDERIZA AQUÍ) */}
         {activeView === 'artistas' && (
           <div className="animate-fadeIn">
             <ArtistsSection
@@ -147,6 +150,7 @@ export function App() {
           </div>
         )}
 
+        {/* COTIZADOR CON IA */}
         {activeView === 'cotizar' && (
           <div className="animate-fadeIn">
             <QuoteForm
@@ -158,27 +162,24 @@ export function App() {
           </div>
         )}
 
+        {/* RASTREO DE CÓDIGO */}
         {activeView === 'rastreo' && (
           <div className="animate-fadeIn">
             <TrackingView
               initialCode={trackingCodeToSearch}
-              onGoToQuote={() => {
-                setPrefilledQuoteData(null);
-                setActiveView('cotizar');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onGoToQuote={handleGoToQuote}
             />
           </div>
         )}
 
+        {/* PANELES INTERNOS */}
         {activeView === 'tatuador' && (
           <div className="animate-fadeIn">
             <ArtistDashboard
               artists={artists}
-              onSwitchToAdmin={() => {
-                setActiveView('admin');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              token={staffSession?.token}
+              user={staffSession?.user}
+              onLogout={() => { sessionStorage.removeItem('chakana.staffSession'); setStaffSession(null); setActiveView('inicio'); }}
               onSwitchToPublic={() => {
                 setActiveView('inicio');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -192,10 +193,9 @@ export function App() {
             <AdminDashboard
               styles={styles}
               artists={artists}
-              onSwitchToArtist={() => {
-                setActiveView('tatuador');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              token={staffSession?.token}
+              user={staffSession?.user}
+              onLogout={() => { sessionStorage.removeItem('chakana.staffSession'); setStaffSession(null); setActiveView('inicio'); }}
               onSwitchToPublic={() => {
                 setActiveView('inicio');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -205,19 +205,28 @@ export function App() {
         )}
       </main>
 
-      {/* FOOTER */}
+      {/* FOOTER OFICIAL CON ENLACES A REDES */}
       <Footer
-        onGoToQuote={() => {
-          setPrefilledQuoteData(null);
-          setActiveView('cotizar');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onGoToQuote={handleGoToQuote}
         onGoToTracking={() => handleGoToTracking()}
       />
+
+      {!['admin', 'tatuador'].includes(activeView) && <FloatingWhatsApp />}
+
+      <StaffLoginModal
+        isOpen={staffLoginOpen}
+        onClose={() => setStaffLoginOpen(false)}
+        onLogin={(session) => {
+          sessionStorage.setItem('chakana.staffSession', JSON.stringify(session));
+          setStaffSession(session);
+          setActiveView(session.user.rol === 'ADMIN' ? 'admin' : 'tatuador');
+        }}
+      />
+
+      {introVisible && <IntroSplash onEnter={() => setIntroVisible(false)} />}
 
     </div>
   );
 }
 
 export default App;
-

@@ -10,10 +10,10 @@ export const FaqSection = () => {
   };
 
   return (
-    <section id="faq" className="py-20 relative bg-dark-900/40 border-t border-white/5">
+    <section id="faq" className="py-12 sm:py-16 relative bg-dark-900/40 border-t border-white/5">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         
-        <div className="text-center mb-14">
+        <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 text-gold-400 text-xs font-semibold uppercase tracking-widest mb-2">
             <HelpCircle className="w-4 h-4" />
             <span>Dudas Frecuentes</span>

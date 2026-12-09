@@ -17,6 +17,7 @@ export const SolicitudesController = {
                     nombre_cliente: nuevaSolicitud.nombre_cliente,
                     estado: nuevaSolicitud.estado,
                     fecha_creacion: nuevaSolicitud.fecha_creacion,
+                    estimated_date: nuevaSolicitud.estimated_date,
                 },
             });
         } catch (error) {
@@ -35,6 +36,19 @@ export const SolicitudesController = {
             return res.status(200).json({
                 success: true,
                 data: solicitud,
+            });
+        } catch (error) {
+            next(error);
+        }
+    },
+
+    async approveQuote(req, res, next) {
+        try {
+            const solicitud = await SolicitudService.approveQuote(req.params.code);
+            return res.status(200).json({
+                success: true,
+                message: 'Cotización aprobada. El estudio podrá agendar tu cita.',
+                data: { id: solicitud.id, codigo_seguimiento: solicitud.codigo_seguimiento, estado_solicitud: solicitud.estado },
             });
         } catch (error) {
             next(error);
@@ -73,7 +87,9 @@ export const SolicitudesController = {
             const { id } = req.params;
             const { estado } = req.body;
 
-            const validStates = ['PENDIENTE', 'COTIZADO', 'CITADO', 'RECHAZADO'];
+            // APROBADA solo puede establecerse mediante el código único del cliente;
+            // CITADO se aplica al crear una cita después de esa aprobación.
+            const validStates = ['PENDIENTE', 'COTIZADO', 'RECHAZADO'];
             if (!validStates.includes(estado)) {
                 return res.status(400).json({
                     success: false,
@@ -81,7 +97,11 @@ export const SolicitudesController = {
                 });
             }
 
-            const updated = await SolicitudModel.updateStatus(id, estado);
+            const updated = await SolicitudModel.updateStatus(
+                id,
+                estado,
+                req.user.rol === 'TATUADOR' ? req.user.id : null
+            );
             if (!updated) {
                 return res.status(404).json({ success: false, message: 'Solicitud no encontrada' });
             }

@@ -1,4 +1,5 @@
-import { query } from '../config/db.js';
+import { pool, query } from '../config/db.js';
+import { writeAuditLog } from '../services/audit.service.js';
 
 export const CitaModel = {
     /**
@@ -30,13 +31,50 @@ export const CitaModel = {
     /**
      * Crea una cita y actualiza el estado de la solicitud vinculada a 'CITADO'
      */
-    async create({ cotizacion_id, tatuador_id, fecha_hora, duracion_estimada_minutos = 180, notas_cita }) {
-        const sql = `
+    async create({ cotizacion_id, tatuador_id, actor_user_id = tatuador_id, fecha_hora, duracion_estimada_minutos = 180, notas_cita }) {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            // Serializa reservas del mismo artista para evitar colisiones concurrentes.
+            const artist = await client.query('SELECT id FROM usuarios WHERE id = $1 FOR UPDATE', [tatuador_id]);
+            if (!artist.rowCount) {
+                const error = new Error('No se encontró el tatuador seleccionado');
+                error.statusCode = 404;
+                throw error;
+            }
+            const quote = await client.query(`
+                SELECT c.id, s.id AS solicitud_id, s.estado
+                FROM cotizaciones c JOIN solicitudes s ON s.id = c.solicitud_id
+                WHERE c.id = $1
+            `, [cotizacion_id]);
+            if (!quote.rowCount) {
+                const error = new Error('La cotización indicada no existe');
+                error.statusCode = 404;
+                throw error;
+            }
+            if (quote.rows[0].estado !== 'APROBADA') {
+                const error = new Error('El cliente debe aprobar la cotización antes de agendar la cita.');
+                error.statusCode = 409;
+                throw error;
+            }
+            const overlap = await client.query(`
+                SELECT id FROM citas
+                WHERE tatuador_id = $1 AND estado_cita = 'PROGRAMADA'
+                  AND (fecha_hora, fecha_hora + (duracion_estimada_minutos || ' minutes')::interval)
+                    OVERLAPS ($2::timestamptz, $2::timestamptz + ($3 || ' minutes')::interval)
+                LIMIT 1
+            `, [tatuador_id, fecha_hora, duracion_estimada_minutos]);
+            if (overlap.rowCount) {
+                const error = new Error('El tatuador seleccionado ya cuenta con una cita programada en ese rango horario');
+                error.statusCode = 409;
+                throw error;
+            }
+            const sql = `
             INSERT INTO citas (cotizacion_id, tatuador_id, fecha_hora, duracion_estimada_minutos, notas_cita)
             VALUES ($1, $2, $3, $4, $5)
             RETURNING *;
         `;
-        const res = await query(sql, [
+            const res = await client.query(sql, [
             cotizacion_id,
             tatuador_id,
             fecha_hora,
@@ -45,21 +83,32 @@ export const CitaModel = {
         ]);
 
         // Actualizar la solicitud a estado 'CITADO' a través de la cotización
-        await query(
+            await client.query(
             `
             UPDATE solicitudes
             SET estado = 'CITADO'
             WHERE id = (SELECT solicitud_id FROM cotizaciones WHERE id = $1);
             `,
-            [cotizacion_id]
-        );
-
-        return res.rows[0];
+                [cotizacion_id]
+            );
+            await writeAuditLog(client, {
+                userId: actor_user_id, action: 'APPOINTMENT_SCHEDULED', entityType: 'cita', entityId: res.rows[0].id,
+                details: { cotizacion_id, tatuador_id, fecha_hora, duracion_estimada_minutos }
+            });
+            await client.query('COMMIT');
+            return res.rows[0];
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
     },
 
     async findByTatuador(tatuadorId, { fechaInicio, soloProgramadas = true } = {}) {
         let sql = `
             SELECT 
+                ci.id AS id,
                 ci.id AS cita_id,
                 ci.fecha_hora,
                 ci.duracion_estimada_minutos,
@@ -94,15 +143,31 @@ export const CitaModel = {
         return res.rows;
     },
 
-    async updateStatus(id, nuevoEstado) {
-        const sql = `
-            UPDATE citas
-            SET estado_cita = $1
-            WHERE id = $2
-            RETURNING *;
-        `;
-        const res = await query(sql, [nuevoEstado, id]);
-        return res.rows[0] || null;
+    async updateStatus(id, nuevoEstado, tatuadorId = null, actorUserId = null) {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            const res = await client.query(`
+                UPDATE citas SET estado_cita = $1
+                WHERE id = $2 AND ($3::uuid IS NULL OR tatuador_id = $3)
+                RETURNING *
+            `, [nuevoEstado, id, tatuadorId]);
+            if (!res.rowCount) {
+                await client.query('ROLLBACK');
+                return null;
+            }
+            await writeAuditLog(client, {
+                userId: actorUserId, action: 'APPOINTMENT_STATUS_UPDATED', entityType: 'cita', entityId: id,
+                details: { estado_cita: nuevoEstado }
+            });
+            await client.query('COMMIT');
+            return res.rows[0];
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
     },
 };
 

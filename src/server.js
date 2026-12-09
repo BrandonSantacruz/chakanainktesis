@@ -1,11 +1,13 @@
 import app from './app.js';
 import { testConnection, pool } from './config/db.js';
+import { ensureDemoUsers } from './services/seedUsers.service.js';
 
 const PORT = process.env.PORT || 4000;
 
 const startServer = async () => {
     // Probar conectividad con PostgreSQL al iniciar
     await testConnection();
+    await ensureDemoUsers();
 
     const server = app.listen(PORT, () => {
         console.log(`=================================================`);
@@ -33,6 +35,10 @@ const startServer = async () => {
     return server;
 };
 
-startServer();
+startServer().catch(async (error) => {
+    console.error('❌ No se pudo iniciar la API porque PostgreSQL no está disponible:', error.message);
+    await pool.end().catch(() => {});
+    process.exitCode = 1;
+});
 
 export default startServer;

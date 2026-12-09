@@ -59,6 +59,14 @@ function validarContacto(val) {
 
 // ─── Componente QuoteForm ─────────────────────────────────────────────────────
 export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) => {
+  const isDemoAccount = (artist) => {
+    const name = String(artist?.nombre || '').trim().toLowerCase();
+    const email = String(artist?.email || '').trim().toLowerCase();
+    return ['administrador chakana ink', 'tatuador chakana ink'].includes(name)
+      || ['admin@chakanaink.com', 'tatuador@chakanaink.com'].includes(email);
+  };
+  const publicArtists = Array.isArray(artists) ? artists.filter((artist) => artist && !isDemoAccount(artist)) : [];
+  const publicStyles = Array.isArray(styles) ? styles : [];
   const savedForm = (() => {
     try { return JSON.parse(sessionStorage.getItem('chakana.quoteForm') || 'null'); } catch { return null; }
   })();
@@ -67,6 +75,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     contacto_cliente: '',
     zona_cuerpo: 'Antebrazo interno',
     tamano_cm: '12x8 cm',
+    estimated_date: '',
     descripcion_idea: '',
     imagen_referencia_url: '',
     estilo_sugerido_id: '',
@@ -83,6 +92,8 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   const [imagePreview, setImagePreview] = useState(savedForm?.imageBase64 || savedForm?.imagePreview || null);
   const [imageBase64, setImageBase64]   = useState(savedForm?.imageBase64 || null);
   const fileInputRef                    = useRef(null);
+  const aiResultRef                     = useRef(null);
+  const aiResultMobileRef               = useRef(null);
 
   // Estados de IA
   const [isLoading,         setIsLoading]         = useState(false);
@@ -115,6 +126,17 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
       if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!aiResult) return;
+    const frame = requestAnimationFrame(() => {
+      const target = window.matchMedia?.('(min-width: 1024px)').matches
+        ? aiResultRef.current
+        : aiResultMobileRef.current;
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [aiResult]);
 
   useEffect(() => {
     try { sessionStorage.setItem('chakana.quoteForm', JSON.stringify({ formData, imageBase64, imagePreview })); } catch (error) {
@@ -179,12 +201,18 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     setSuggestionApplied(false);
 
     try {
-      const resultData = await api.getAIRecommendation({ zona_cuerpo, descripcion, imagen_base64: imageBase64, imagen_url: formData.imagen_referencia_url });
+      const resultData = await api.getAIRecommendation({
+        zona_cuerpo: formData.zona_cuerpo,
+        descripcion: String(formData.descripcion_idea || '').trim(),
+        tamano_cm: formData.tamano_cm,
+        imagen_base64: imageBase64 || null,
+      });
       setAiResult(resultData);
       setErrorMessage(null);
       return resultData;
     } catch (err) {
       console.error('Error al analizar con IA:', err);
+      setAiResult(null);
       setErrorMessage(err.message || 'No se pudo conectar con el servidor de IA.');
       return null;
     } finally {
@@ -212,7 +240,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     let targetArtistId = topArtist?.tatuador_id;
 
     if (topStyle?.nombre_estilo) {
-      const m = styles.find(
+      const m = publicStyles.find(
         (s) => s.id === targetStyleId ||
                s.nombre_estilo.toLowerCase() === topStyle.nombre_estilo.toLowerCase()
       );
@@ -220,7 +248,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     }
 
     if (topArtist?.nombre) {
-      const m = artists.find(
+      const m = publicArtists.find(
         (a) => a.id === targetArtistId ||
                a.nombre.toLowerCase().includes(topArtist.nombre.toLowerCase()) ||
                topArtist.nombre.toLowerCase().includes(a.nombre.toLowerCase())
@@ -257,7 +285,6 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
       let currentAiResult = aiResult;
       if (!currentAiResult) {
         currentAiResult = await triggerAIAnalysis();
-        if (!currentAiResult) return;
       }
 
       let finalEstiloId   = formData.estilo_sugerido_id;
@@ -265,7 +292,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
       if (!finalEstiloId && currentAiResult?.top_3_estilos?.[0]) {
         const ts = currentAiResult.top_3_estilos[0];
-        const ms = styles.find(
+        const ms = publicStyles.find(
           (s) => s.id === ts.estilo_id ||
                  s.nombre_estilo?.toLowerCase() === ts.nombre_estilo?.toLowerCase()
         );
@@ -274,7 +301,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
       if (!finalTatuadorId && currentAiResult?.tatuador_recomendado) {
         const ta = currentAiResult.tatuador_recomendado;
-        const ma = artists.find(
+        const ma = publicArtists.find(
           (a) => a.id === ta.tatuador_id ||
                  a.nombre?.toLowerCase().includes(ta.nombre?.toLowerCase()) ||
                  ta.nombre?.toLowerCase().includes(a.nombre?.toLowerCase())
@@ -287,6 +314,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
         contacto_cliente:     formData.contacto_cliente,
         zona_cuerpo:          formData.zona_cuerpo,
         tamano_cm:            formData.tamano_cm,
+        estimated_date:       formData.estimated_date || null,
         descripcion_idea:     formData.descripcion_idea,
         imagen_referencia_url: formData.imagen_referencia_url,
         estilo_sugerido_id:   finalEstiloId   || null,
@@ -344,12 +372,64 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     }));
   };
 
+  const aiRecommendationCard = aiResult && !isLoading && !isAnalyzingAI ? (
+    <div className="rounded-3xl bg-gradient-to-b from-dark-900 via-dark-850 to-dark-900 border-2 border-gold-500/50 shadow-2xl p-5 sm:p-7 animate-fadeIn">
+      <div className="flex items-center gap-2 text-gold-400 text-xs font-bold uppercase tracking-wider pb-4 border-b border-white/10 mb-5">
+        <Sparkles className="w-4 h-4" /><span>Recomendación de Chakana Ink</span>
+      </div>
+      <div className="rounded-2xl glass-panel border border-gold-500/30 bg-dark-950 p-4 shadow-xl">
+        <div className="relative overflow-hidden bg-dark-900 mb-4">
+          <img src={topObra?.imagen_url || aiResult?.obra_referencia?.imagen_url || '/img/antebrazointerno1.jpeg'} alt={topObra?.titulo || 'Obra recomendada'} className="h-64 sm:h-72 w-full object-cover rounded-xl" />
+          <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-mono font-bold bg-dark-950/90 text-emerald-400 border border-emerald-500/40">
+            {Math.round((topObra?.similitud_score || aiResult?.top_3_estilos?.[0]?.afinidad_score || 0.92) * 100)}% de coincidencia
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="min-w-0">
+            <span className="text-[11px] uppercase tracking-widest text-gold-400 font-bold block">{topEstiloNombre}</span>
+            <h4 className="text-lg sm:text-xl font-cinzel font-bold text-white mt-1">{topObra?.titulo || 'Pieza recomendada'}</h4>
+            <p className="text-xs text-zinc-400 mt-1">{topObra?.zona_cuerpo || formData.zona_cuerpo}</p>
+          </div>
+          <button type="button" onClick={handleApplyAISuggestion} className={`px-4 py-2 rounded-xl font-bold text-xs transition-all flex items-center gap-2 shrink-0 shadow-lg ${suggestionApplied ? 'bg-emerald-500 text-black' : 'bg-gold-500 hover:bg-gold-400 text-black'}`}>
+            <CheckCircle className="w-4 h-4" /><span>{suggestionApplied ? '¡Aplicada!' : 'Aplicar sugerencia'}</span>
+          </button>
+        </div>
+        <div className="mt-4 pt-4 border-t border-white/10 flex items-center gap-4">
+          <img src={topTatuador?.foto_url || topTatuador?.avatar || '/img/tatuadorstevblack.jpeg'} alt={topTatuador?.nombre || 'Artista recomendado'} className="w-20 h-20 rounded-full object-cover border-2 border-gold-500/50" />
+          <div className="min-w-0">
+            <span className="text-[10px] uppercase tracking-widest text-gold-400 font-bold block">Artista recomendado</span>
+            <span className="text-lg font-bold text-white block truncate">{topTatuador?.nombre || 'Artista Chakana Ink'}</span>
+            <span className="text-xs text-zinc-400 block truncate">{topTatuador?.estilo_especialidad || topTatuador?.especialidad || topEstiloNombre}</span>
+          </div>
+        </div>
+      </div>
+      <div className="mt-5 rounded-2xl bg-gradient-to-br from-dark-900 via-dark-850 to-dark-950 border border-gold-500/40 p-5 shadow-xl">
+        <div className="flex items-center gap-2 mb-3"><Sparkles className="w-5 h-5 text-gold-400" /><h5 className="text-sm sm:text-base font-cinzel font-bold text-white">Asesoría personalizada</h5></div>
+        {justificacionTexto && <blockquote className="my-3 p-4 rounded-xl bg-dark-950/80 border-l-4 border-gold-500 text-zinc-200 text-sm font-light leading-relaxed italic">“{justificacionTexto}”</blockquote>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-gold-500/20 text-gold-400 border border-gold-500/50">{topEstiloNombre}</span>
+          <span className="px-3 py-1 rounded-full text-xs font-medium bg-white/5 text-zinc-300 border border-white/10">📍 {formData.zona_cuerpo}</span>
+        </div>
+      </div>
+      {obrasAlternativas.length > 0 && <div className="mt-6 pt-5 border-t border-white/10">
+        <span className="text-xs font-bold text-gold-400 uppercase tracking-wider block mb-3">Diseños similares de lo que buscas</span>
+        <div className="grid grid-cols-2 gap-3">
+          {obrasAlternativas.map((piece, index) => <button key={piece.id || piece.portafolio_id || `${piece.titulo}-${index}`} type="button" onClick={() => handleSelectZoneArtwork(piece)} className="group/w relative rounded-xl overflow-hidden glass-panel border border-white/10 hover:border-gold-500/50 bg-dark-950/80 p-2 flex flex-col text-left transition-all shadow-md">
+            <img src={piece.imagen_url} alt={piece.titulo || 'Diseño de tatuaje'} className="w-full aspect-[4/3] object-cover rounded-lg" />
+            <span className="text-xs font-bold text-white mt-2 line-clamp-2">{piece.titulo}</span>
+            <span className="text-[10px] text-zinc-400 mt-1">{piece.tatuador_nombre} · {piece.estilo_nombre}</span>
+          </button>)}
+        </div>
+      </div>}
+    </div>
+  ) : null;
+
   return (
     <section id="cotizar" className="py-12 sm:py-20 relative">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* ENCABEZADO */}
-        <div className="text-center mb-10 sm:mb-12">
+          <div className="text-center mb-10 sm:mb-12">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 text-xs font-bold uppercase tracking-wider mb-3">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Sin Registro • Asesoría de IA Instantánea</span>
@@ -363,7 +443,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
         </div>
 
         {/* CONTENEDOR PRINCIPAL */}
-        <div className="glass-panel rounded-3xl border border-white/10 p-5 sm:p-10 shadow-2xl relative overflow-hidden">
+        <div className="glass-panel rounded-3xl border border-white/10 p-5 sm:p-10 shadow-2xl relative">
 
           {/* BANNER CARGANDO IA */}
           {isAnalyzingAI && (
@@ -381,10 +461,13 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
           )}
 
           {/* ── FORMULARIO ────────────────────────────────────────────────── */}
-          <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6" noValidate>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleSubmit} className={`${aiResult ? 'lg:col-span-7' : 'lg:col-span-12'} flex flex-col space-y-5 sm:space-y-6 min-w-0`} noValidate>
 
             {/* Fila 1: Nombre + Contacto con Validación Estricta */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="order-3">
+              <h3 className="text-sm font-bold text-gold-400 uppercase tracking-wider mb-4">3. Tus Datos</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {/* Nombre */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
@@ -436,10 +519,13 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   </p>
                 )}
               </div>
+              </div>
             </div>
 
             {/* Fila 2: Zona del Cuerpo + Tamaño + Botón Analizar con IA */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="order-2">
+              <h3 className="text-sm font-bold text-gold-400 uppercase tracking-wider mb-4">2. Zona, Tamaño y Fecha Estimada</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
@@ -479,13 +565,24 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   className={inputOk}
                 />
               </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">Fecha estimada deseada</label>
+                <input
+                  type="date"
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={formData.estimated_date || ''}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, estimated_date: e.target.value }))}
+                  className={inputOk}
+                />
+              </div>
+              </div>
             </div>
 
             {/* ── CAJA DE ALERTA CLARA ARRIBA DEL BOTÓN DE IA (Error 400 / Contradicción Gemini) ── */}
             {errorMessage && (
               <div
                 role="alert"
-                className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-red-500/20 via-amber-500/15 to-red-500/20 border-2 border-red-500/60 shadow-xl shadow-red-950/40 text-amber-100 flex items-start justify-between gap-4 animate-fadeIn"
+                className="order-1 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-red-500/20 via-amber-500/15 to-red-500/20 border-2 border-red-500/60 shadow-xl shadow-red-950/40 text-amber-100 flex items-start justify-between gap-4 animate-fadeIn"
               >
                 <div className="flex items-start gap-3.5 min-w-0">
                   <div className="p-2.5 rounded-xl bg-red-500/20 text-red-400 border border-red-500/40 shrink-0 mt-0.5">
@@ -515,7 +612,8 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
             )}
 
             {/* Descripción + Botón Analizar con IA Habilitado por Zona */}
-            <div>
+            <div className="order-1">
+              <h3 className="text-sm font-bold text-gold-400 uppercase tracking-wider mb-4">1. Idea y Referencia IA</h3>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
                   Descripción Conceptual de tu Idea <span className="text-zinc-500 font-normal">(Opcional)</span>
@@ -545,96 +643,11 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                 className="w-full px-4 py-3 rounded-xl bg-dark-950 border border-white/10 text-white text-sm placeholder-zinc-500 focus:border-gold-500 focus:ring-1 focus:ring-gold-500 focus:outline-none transition-colors resize-none"
               />
 
-              {aiResult && !isLoading && !isAnalyzingAI && (
-                <div className="mt-6 rounded-3xl bg-gradient-to-b from-dark-900 via-dark-850 to-dark-900 border-2 border-gold-500/50 shadow-2xl p-5 sm:p-7 animate-fadeIn">
-                  <div className="flex items-center gap-2 text-gold-400 text-xs font-bold uppercase tracking-wider pb-4 border-b border-white/10 mb-5">
-                    <Sparkles className="w-4 h-4" />
-                    <span>Recomendación Inteligente de Chakana Ink</span>
-                  </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-                    <div className="lg:col-span-7 rounded-2xl glass-panel border border-gold-500/30 bg-dark-950 p-4 shadow-xl">
-                      <div className="relative overflow-hidden bg-dark-900 mb-4">
-                        <img
-                          src={topObra?.imagen_url || aiResult?.obra_referencia?.imagen_url || '/img/antebrazointerno1.jpeg'}
-                          alt={topObra?.titulo || 'Obra recomendada'}
-                          className="h-64 sm:h-72 w-full object-cover rounded-xl"
-                        />
-                        <div className="absolute top-3 right-3 px-3 py-1 rounded-full text-xs font-mono font-bold bg-dark-950/90 text-emerald-400 border border-emerald-500/40">
-                          {Math.round((topObra?.similitud_score || aiResult?.top_3_estilos?.[0]?.afinidad_score || 0.92) * 100)}% Coincidencia
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-3 mb-4">
-                        <div className="min-w-0">
-                          <span className="text-[11px] uppercase tracking-widest text-gold-400 font-bold block">{topEstiloNombre}</span>
-                          <h4 className="text-lg sm:text-xl font-cinzel font-bold text-white mt-1">{topObra?.titulo || 'Pieza de Autor Recomendada'}</h4>
-                          <p className="text-xs text-zinc-400 mt-1">{topObra?.zona_cuerpo || formData.zona_cuerpo}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleApplyAISuggestion}
-                          className={`px-4 py-2 rounded-xl font-bold text-xs transition-all flex items-center gap-2 shrink-0 shadow-lg ${suggestionApplied ? 'bg-emerald-500 text-black' : 'bg-gold-500 hover:bg-gold-400 text-black'}`}
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                          <span>{suggestionApplied ? '¡Aplicada!' : 'Aplicar sugerencia'}</span>
-                        </button>
-                      </div>
-                      <div className="mt-4 pt-4 border-t border-white/10 flex items-center gap-4">
-                        <img
-                          src={topTatuador?.foto_url || topTatuador?.avatar || '/img/tatuadorstevblack.jpeg'}
-                          alt={topTatuador?.nombre || 'Artista recomendado'}
-                          className="w-20 h-20 rounded-full object-cover border-2 border-gold-500/50"
-                        />
-                        <div className="min-w-0">
-                          <span className="text-[10px] uppercase tracking-widest text-gold-400 font-bold block">Artista recomendado</span>
-                          <span className="text-lg font-bold text-white block truncate">{topTatuador?.nombre || 'Artista Chakana Ink'}</span>
-                          <span className="text-xs text-zinc-400 block truncate">{topTatuador?.estilo_especialidad || topTatuador?.especialidad || topEstiloNombre}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-dark-900 via-dark-850 to-dark-950 border border-gold-500/40 p-5 sm:p-6 shadow-xl">
-                      <div className="flex items-center gap-2 mb-3">
-                        <Sparkles className="w-5 h-5 text-gold-400" />
-                        <h5 className="text-sm sm:text-base font-cinzel font-bold text-white">Asesoría personalizada de IA</h5>
-                      </div>
-                      {justificacionTexto && (
-                        <blockquote className="my-3 p-4 rounded-xl bg-dark-950/80 border-l-4 border-gold-500 text-zinc-200 text-sm font-light leading-relaxed italic">
-                          “{justificacionTexto}”
-                        </blockquote>
-                      )}
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <span className="px-3 py-1 rounded-full text-xs font-bold bg-gold-500/20 text-gold-400 border border-gold-500/50">{topEstiloNombre}</span>
-                        <span className="px-3 py-1 rounded-full text-xs font-medium bg-white/5 text-zinc-300 border border-white/10">📍 {formData.zona_cuerpo}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {obrasAlternativas.length > 0 && (
-                    <div className="mt-6 pt-5 border-t border-white/10">
-                      <span className="text-xs font-bold text-gold-400 uppercase tracking-wider block mb-3">Otros diseños similares en esta zona</span>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        {obrasAlternativas.map((piece, index) => (
-                          <button
-                            key={piece.id || piece.portafolio_id || `${piece.titulo}-${index}`}
-                            type="button"
-                            onClick={() => handleSelectZoneArtwork(piece)}
-                            className="group/w relative rounded-xl overflow-hidden glass-panel border border-white/10 hover:border-gold-500/50 bg-dark-950/80 p-2 flex flex-col text-left transition-all duration-300 shadow-md"
-                          >
-                            <img src={piece.imagen_url} alt={piece.titulo || 'Diseño de tatuaje'} className="w-full aspect-[4/3] object-cover rounded-lg" />
-                            <span className="text-xs font-bold text-white mt-2 line-clamp-2">{piece.titulo}</span>
-                            <span className="text-[10px] text-zinc-400 mt-1">{piece.tatuador_nombre} · {piece.estilo_nombre}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* Subida de foto con conversión automática a Base64 */}
-            <div>
+            <div className="order-1">
               <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
                 Foto de Referencia o Boceto
                 <span className="ml-1 text-zinc-500 font-normal normal-case">(Opcional · CLIP multimodal)</span>
@@ -705,8 +718,10 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
               )}
             </div>
 
+            {aiRecommendationCard && <div ref={aiResultMobileRef} className="order-1 lg:hidden scroll-mt-24">{aiRecommendationCard}</div>}
+
             {/* Selectores: Estilo + Tatuador */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-4 border-t border-white/10">
+            <div className="order-2 grid grid-cols-1 sm:grid-cols-2 gap-5 pt-4 border-t border-white/10">
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-2">
                   Estilo Preferido <span className="font-normal text-zinc-500">(La IA lo sugiere automáticamente)</span>
@@ -717,7 +732,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   className="w-full px-4 py-3 rounded-xl bg-dark-950 border border-white/10 text-zinc-200 text-sm focus:border-gold-500 focus:ring-1 focus:ring-gold-500 focus:outline-none"
                 >
                   <option value="">Dejar que el estudio elija el estilo</option>
-                  {styles.map((s) => (
+                  {publicStyles.map((s) => (
                     <option key={s.id} value={s.id}>{s.nombre_estilo}</option>
                   ))}
                 </select>
@@ -733,45 +748,15 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   className="w-full px-4 py-3 rounded-xl bg-dark-950 border border-white/10 text-zinc-200 text-sm focus:border-gold-500 focus:ring-1 focus:ring-gold-500 focus:outline-none"
                 >
                   <option value="">Cualquier artista disponible</option>
-                  {artists.map((a) => (
-                    <option key={a.id} value={a.id}>{a.nombre} ({a.especialidad})</option>
+                  {publicArtists.map((a) => (
+                    <option key={a.id} value={a.id}>{a.nombre} ({a.especialidad || (Array.isArray(a.especialidades) ? a.especialidades.map((item) => item.nombre_estilo).filter(Boolean).join(', ') : 'Artista')})</option>
                   ))}
                 </select>
               </div>
             </div>
 
-            {/* ── TARJETA INTERACTIVA DE ADVERTENCIA / ERROR (ROJO / AMARILLO) ── */}
-            {errorMessage && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-red-500/20 via-amber-500/15 to-red-500/20 border-2 border-amber-500/50 shadow-xl shadow-red-950/40 text-amber-100 flex items-start justify-between gap-4 animate-fadeIn">
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 shrink-0 mt-0.5">
-                    <AlertTriangle className="w-5 h-5 text-amber-400" />
-                  </div>
-                  <div className="min-w-0">
-                    <h5 className="font-bold text-xs uppercase tracking-wider text-amber-300 flex items-center gap-2">
-                      <span>Advertencia de Validación de la IA</span>
-                    </h5>
-                    <p className="mt-1 text-xs sm:text-sm text-zinc-200 leading-relaxed font-normal">
-                      {errorMessage}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMessage(null);
-                    if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
-                  }}
-                  className="p-1.5 rounded-lg hover:bg-white/10 text-amber-400 hover:text-white transition-colors shrink-0 cursor-pointer"
-                  title="Cerrar advertencia"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
             {/* Botón Submit Oficial */}
-            <div className="pt-2">
+            <div className="order-3 pt-2">
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -792,6 +777,8 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
             </div>
 
           </form>
+          {aiRecommendationCard && <aside ref={aiResultRef} className="hidden lg:block lg:col-span-5 lg:sticky lg:top-24 lg:self-start min-w-0 scroll-mt-24">{aiRecommendationCard}</aside>}
+          </div>
         </div>
       </div>
 

@@ -40,7 +40,12 @@ export const AuthService = {
             rol: user.rol,
         };
 
-        const secret = process.env.JWT_SECRET || 'fallback_secret_key_chakana';
+        const secret = process.env.JWT_SECRET;
+        if (!secret) {
+            const err = new Error('La autenticación no está configurada en el servidor.');
+            err.statusCode = 500;
+            throw err;
+        }
         const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
 
         const token = jwt.sign(payload, secret, { expiresIn });

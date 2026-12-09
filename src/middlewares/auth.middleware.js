@@ -16,7 +16,13 @@ export const authenticateToken = async (req, res, next) => {
             });
         }
 
-        const secret = process.env.JWT_SECRET || 'fallback_secret_key_chakana';
+        const secret = process.env.JWT_SECRET;
+        if (!secret) {
+            return res.status(500).json({
+                success: false,
+                message: 'La autenticación no está configurada en el servidor.',
+            });
+        }
         
         jwt.verify(token, secret, async (err, decoded) => {
             if (err) {
@@ -43,10 +49,11 @@ export const authenticateToken = async (req, res, next) => {
                 // Inyectar datos del usuario autenticado en la solicitud
                 req.user = userRes.rows[0];
                 next();
-            } catch (dbError) {
-                // Si la BD no responde, usamos los datos del payload decodificado
-                req.user = decoded;
-                next();
+            } catch {
+                return res.status(503).json({
+                    success: false,
+                    message: 'No se pudo validar el usuario en la base de datos. Intenta nuevamente.',
+                });
             }
         });
     } catch (error) {

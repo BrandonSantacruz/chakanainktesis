@@ -1,10 +1,9 @@
-import { query } from '../config/db.js';
-import { FALLBACK_CATALOG_PIECES } from '../repository/portfolioRepository.js';
+import { pool, query } from '../config/db.js';
+import { writeAuditLog } from '../services/audit.service.js';
 
 export const PortafolioModel = {
     async findAll({ tatuadorId, estiloId, limit = 50, offset = 0 } = {}) {
-        try {
-            let sql = `
+        let sql = `
                 SELECT 
                     p.id,
                     p.titulo,
@@ -20,7 +19,7 @@ export const PortafolioModel = {
                 JOIN usuarios u ON p.tatuador_id = u.id
                 JOIN estilos e ON p.estilo_id = e.id
                 WHERE 1=1
-            `;
+        `;
             const params = [];
             let paramCount = 1;
 
@@ -36,32 +35,11 @@ export const PortafolioModel = {
                 paramCount++;
             }
 
-            sql += ` ORDER BY p.fecha_creacion DESC LIMIT $${paramCount} OFFSET $${paramCount + 1}`;
-            params.push(limit, offset);
+        sql += ` ORDER BY p.fecha_creacion DESC LIMIT $${paramCount} OFFSET $${paramCount + 1}`;
+        params.push(limit, offset);
 
-            const res = await query(sql, params);
-            return res.rows;
-        } catch (error) {
-            console.warn('⚠️ [PortafolioModel] Base de datos offline, retornando catálogo de portafolio en memoria:', error.message);
-            let items = FALLBACK_CATALOG_PIECES.map(p => ({
-                id: p.portafolio_id,
-                titulo: p.titulo,
-                descripcion: p.descripcion,
-                imagen_url: p.imagen_url,
-                zona_cuerpo: p.zona_cuerpo,
-                tatuador_id: p.tatuador_id,
-                tatuador_nombre: p.tatuador_nombre,
-                estilo_id: p.estilo_id,
-                nombre_estilo: p.nombre_estilo,
-            }));
-            if (tatuadorId) {
-                items = items.filter(p => p.tatuador_id === tatuadorId);
-            }
-            if (estiloId) {
-                items = items.filter(p => p.estilo_id === estiloId);
-            }
-            return items.slice(offset, offset + limit);
-        }
+        const res = await query(sql, params);
+        return res.rows;
     },
 
     async findById(id) {
@@ -76,21 +54,65 @@ export const PortafolioModel = {
         return res.rows[0] || null;
     },
 
-    async create({ tatuador_id, estilo_id, titulo, descripcion, imagen_url, embedding_vectorial }) {
+    async create({ tatuador_id, actor_user_id = tatuador_id, estilo_id, titulo, descripcion, imagen_url, embedding_vectorial }) {
         const sql = `
             INSERT INTO portafolio (tatuador_id, estilo_id, titulo, descripcion, imagen_url, embedding_vectorial)
             VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING id, tatuador_id, estilo_id, titulo, descripcion, imagen_url, fecha_creacion;
         `;
-        const res = await query(sql, [
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            const res = await client.query(sql, [
             tatuador_id,
             estilo_id,
             titulo,
             descripcion || null,
             imagen_url,
             embedding_vectorial || null,
-        ]);
-        return res.rows[0];
+            ]);
+            await writeAuditLog(client, {
+                userId: actor_user_id, action: 'PORTFOLIO_ITEM_CREATED', entityType: 'portafolio', entityId: res.rows[0].id,
+                details: { titulo, estilo_id, tatuador_id }
+            });
+            await client.query('COMMIT');
+            return res.rows[0];
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
+    },
+
+    async update({ id, actor_user_id, owner_artist_id = null, estilo_id, titulo, descripcion, imagen_url, embedding_vectorial }) {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            const res = await client.query(`
+                UPDATE portafolio
+                SET estilo_id = $1, titulo = $2, descripcion = $3, imagen_url = $4,
+                    embedding_vectorial = COALESCE($5, embedding_vectorial)
+                WHERE id = $6 AND ($7::uuid IS NULL OR tatuador_id = $7)
+                RETURNING id, tatuador_id, estilo_id, titulo, descripcion, imagen_url, fecha_creacion
+            `, [estilo_id, titulo, descripcion || null, imagen_url, embedding_vectorial || null, id, owner_artist_id]);
+            if (!res.rowCount) {
+                const error = new Error('Obra no encontrada o no asignada a tu perfil.');
+                error.statusCode = 404;
+                throw error;
+            }
+            await writeAuditLog(client, {
+                userId: actor_user_id, action: 'PORTFOLIO_ITEM_UPDATED', entityType: 'portafolio', entityId: id,
+                details: { titulo, estilo_id }
+            });
+            await client.query('COMMIT');
+            return res.rows[0];
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
     },
 
     /**

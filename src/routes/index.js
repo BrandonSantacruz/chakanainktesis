@@ -7,6 +7,9 @@ import cotizacionesRoutes from './cotizaciones.routes.js';
 import citasRoutes from './citas.routes.js';
 import aiRoutes from './ai.routes.js';
 import adminRoutes from './admin.routes.js';
+import tatuadorRoutes from './tatuador.routes.js';
+import inventoryRoutes from './inventory.routes.js';
+import artistAvailabilityRoutes from './artistAvailability.routes.js';
 import { UsuarioModel } from '../models/usuario.model.js';
 
 const router = Router();
@@ -38,12 +41,16 @@ router.get('/artistas', async (req, res, next) => {
 // Montaje de rutas modulares
 router.use('/auth', authRoutes);
 router.use('/solicitudes', solicitudesRoutes);
+router.use('/requests', solicitudesRoutes);
 router.use('/estilos', estilosRoutes);
 router.use('/portafolio', portafolioRoutes);
 router.use('/cotizaciones', cotizacionesRoutes);
 router.use('/citas', citasRoutes);
 router.use('/ai', aiRoutes);
 router.use('/admin', adminRoutes);
+router.use('/tatuador', tatuadorRoutes);
+router.use('/inventory', inventoryRoutes);
+router.use('/artists/:id/availability', artistAvailabilityRoutes);
 
 export default router;
 

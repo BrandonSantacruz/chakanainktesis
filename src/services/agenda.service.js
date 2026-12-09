@@ -5,7 +5,7 @@ export const AgendaService = {
     /**
      * Agenda una nueva cita verificando que no exista solapamiento de horario
      */
-    async scheduleAppointment({ cotizacion_id, tatuador_id, fecha_hora, duracion_estimada_minutos = 180, notas_cita }) {
+    async scheduleAppointment({ cotizacion_id, tatuador_id, actor_user_id, fecha_hora, duracion_estimada_minutos = 180, notas_cita }) {
         if (!cotizacion_id || !tatuador_id || !fecha_hora) {
             const err = new Error('cotizacion_id, tatuador_id y fecha_hora son campos requeridos');
             err.statusCode = 400;
@@ -43,6 +43,7 @@ export const AgendaService = {
         const nuevaCita = await CitaModel.create({
             cotizacion_id,
             tatuador_id,
+            actor_user_id,
             fecha_hora,
             duracion_estimada_minutos,
             notas_cita,
