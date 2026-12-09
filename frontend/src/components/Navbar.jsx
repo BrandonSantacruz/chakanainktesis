@@ -36,7 +36,7 @@ export const Navbar = ({ activeView, setActiveView, onOpenTracking, onOpenStudio
       key={item.id}
       onClick={() => handleNavClick(item.id)}
       className={mobile
-        ? `w-full text-left px-4 py-3 rounded-lg text-base font-medium flex items-center gap-3 ${activeView === item.id ? 'text-gold-400 bg-white/10 font-bold' : 'text-zinc-300 hover:bg-white/5'}`
+        ? `w-full text-left px-4 py-3 rounded-lg text-base font-medium flex items-center ${item.id === 'rastreo' ? 'gap-1.5 whitespace-nowrap' : 'gap-3'} ${activeView === item.id ? 'text-gold-400 bg-white/10 font-bold' : 'text-zinc-300 hover:bg-white/5'}`
         : `px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${item.id === 'rastreo' ? 'inline-flex items-center gap-1.5 whitespace-nowrap' : ''} ${activeView === item.id ? 'text-gold-400 bg-white/5' : 'text-zinc-300 hover:text-white hover:bg-white/5'}`}
     >
       {item.id === 'rastreo' && <Search className="w-3.5 h-3.5 text-zinc-400" />}

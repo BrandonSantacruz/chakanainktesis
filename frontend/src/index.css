@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    background-color: #07090c;
+    background-color: #09090B;
     color: #f1f5f9;
   }
 }
@@ -14,14 +14,14 @@
   width: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0c0f14;
+  background: #111113;
 }
 ::-webkit-scrollbar-thumb {
   background: #222938;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #d97706;
+  background: #F59E0B;
 }
 
 /* Glow effects */
@@ -35,8 +35,31 @@
 
 /* Glassmorphism card */
 .glass-panel {
-  background: rgba(17, 21, 28, 0.7);
+  background: rgba(17, 17, 19, 0.7);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@keyframes chakana-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-8px) scale(1.025); }
+}
+
+.chakana-slow-breathe {
+  animation: chakana-breathe 7s ease-in-out infinite;
+}
+
+.chakana-hover {
+  transition: transform 600ms ease, filter 600ms ease;
+}
+
+.chakana-hover:hover {
+  filter: drop-shadow(0 0 26px rgba(212, 175, 55, 0.28));
+  transform: perspective(900px) rotateY(-6deg) rotateX(3deg) scale(1.035);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chakana-slow-breathe { animation: none; }
+  .chakana-hover { transition: none; }
 }
 
