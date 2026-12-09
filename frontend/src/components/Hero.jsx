@@ -1,80 +1,80 @@
 import React from 'react';
-import { Sparkles, Search, ShieldCheck, Award, Flame, ArrowRight } from 'lucide-react';
+import { Search, ArrowUpRight } from 'lucide-react';
 
-export const Hero = ({ onGoToQuote, onGoToTracking }) => {
+const featuredFallback = [
+  { titulo: 'Blackwork', imagen_url: '/img/antebrazointerno1.jpeg' },
+  { titulo: 'Neotradicional', imagen_url: '/img/antebrazoexterno1.jpeg' },
+  { titulo: 'Realismo', imagen_url: '/img/hombro-omoplato1.jpeg' },
+  { titulo: 'Fine Line', imagen_url: '/img/pecho-clavicula1.jpeg' },
+];
+
+export const Hero = ({ onGoToQuote, onGoToTracking, onGoToPortfolio, portfolio = [] }) => {
+  const featuredWorks = (Array.isArray(portfolio) ? portfolio : []).slice(0, 4);
+  const works = featuredWorks.length ? featuredWorks : featuredFallback;
+
   return (
-    <section className="relative overflow-hidden pt-8 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20">
-      {/* Luces y resplandores de fondo */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-gold-500/10 blur-[130px] rounded-full pointer-events-none" />
-      <div className="absolute top-1/3 right-10 w-[400px] h-[300px] bg-cyan-500/10 blur-[120px] rounded-full pointer-events-none" />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-        
-        {/* BADGE SUPERIOR */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-gold-500/30 text-gold-400 text-xs sm:text-sm font-medium mb-8 backdrop-blur-md glow-gold">
-          <Sparkles className="w-4 h-4 text-gold-400 animate-spin" style={{ animationDuration: '6s' }} />
-          <span>Una guía creativa para tu próximo tatuaje</span>
-        </div>
-
-        {/* TÍTULO PRINCIPAL */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-cinzel font-extrabold tracking-tight text-white max-w-5xl mx-auto leading-[1.15]">
-          ARTE ANCESTRAL EN TU PIEL CON <span className="text-amber-400">CHAKANA INK</span>
-        </h1>
-
-        {/* SUBTÍTULO */}
-        <p className="mt-6 text-lg sm:text-xl text-zinc-300 max-w-3xl mx-auto font-light leading-relaxed">
-          Estudio de tatuajes de autor en Quito, Ecuador. Fusionamos mística andina con maestría técnica en <strong className="text-white font-medium">Neotradicional, Blackwork, Realismo y Fine Line</strong>. Cotiza tu idea sin registrarte y consúltala mediante tu código personal.
+    <section className="relative overflow-hidden bg-[#09090B] pt-14 pb-8 sm:pt-20 lg:pt-24">
+      <div className="pointer-events-none absolute left-1/2 top-0 h-80 w-[min(80vw,56rem)] -translate-x-1/2 rounded-full bg-[#D4AF37]/[0.06] blur-[120px]" />
+      <div className="relative mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
+        <img
+          src="/img/logochakanaink.jpeg"
+          alt="Emblema Chakana Ink"
+          className="mx-auto h-32 w-32 object-contain sm:h-40 sm:w-40"
+        />
+        <p className="mt-7 text-[10px] font-medium uppercase tracking-[0.35em] text-[#D4AF37] sm:text-xs">
+          Quito · Ecuador
         </p>
-
-        {/* BOTONES DE ACCIÓN */}
-        <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto sm:max-w-none">
+        <h1 className="mt-4 font-cinzel text-4xl font-bold tracking-[0.05em] text-white sm:text-6xl lg:text-7xl">
+          ARTE EN LA PIEL <span className="text-[#D4AF37]">• QUITO</span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-2xl text-sm tracking-wide text-zinc-300 sm:text-base">
+          Tatuajes personalizados • Neotradicional, Blackwork, Realismo y Fine Line
+        </p>
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <button
             onClick={onGoToQuote}
-            className="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base text-black bg-gradient-to-r from-gold-400 via-amber-500 to-gold-600 hover:brightness-110 shadow-xl shadow-gold-500/25 active:scale-95 transition-all flex items-center justify-center gap-3 group"
+            className="min-h-12 w-full rounded-full bg-[#D4AF37] px-8 text-sm font-semibold uppercase tracking-wider text-[#09090B] transition-colors hover:bg-[#F59E0B] sm:w-auto"
           >
-            <Sparkles className="w-5 h-5 group-hover:rotate-12 transition-transform" />
-            <span>Cotizar mi Tatuaje</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            Cotizar Tatuaje
           </button>
-
           <button
             onClick={onGoToTracking}
-            className="w-full sm:w-auto px-7 py-4 rounded-xl font-medium text-base text-zinc-200 hover:text-white bg-dark-850 hover:bg-dark-800 border border-white/10 hover:border-gold-500/40 transition-all flex items-center justify-center gap-2.5 backdrop-blur-md"
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-white/20 px-8 text-sm font-medium uppercase tracking-wider text-white transition-colors hover:border-[#D4AF37] hover:text-[#D4AF37] sm:w-auto"
           >
-            <Search className="w-4 h-4 text-gold-400" />
-            <span>Rastrear mi Código (ej: CHK-8592)</span>
+            <Search className="h-4 w-4" />
+            Rastrear Código
           </button>
         </div>
+      </div>
 
-        {/* GARANTÍAS Y MÉTRICAS */}
-        <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto pt-8 border-t border-white/10">
-          <div className="flex flex-col items-center p-3">
-            <ShieldCheck className="w-6 h-6 text-emerald-400 mb-1" />
-            <span className="text-sm font-semibold text-white">Bioseguridad Grado Médico</span>
-            <span className="text-xs text-zinc-400">Esterilización hospitalaria</span>
-          </div>
-
-          <div className="flex flex-col items-center p-3">
-            <Award className="w-6 h-6 text-gold-400 mb-1" />
-            <span className="text-sm font-semibold text-white">Artistas Premiados</span>
-            <span className="text-xs text-zinc-400">+8 años de trayectoria</span>
-          </div>
-
-          <div className="flex flex-col items-center p-3">
-            <Flame className="w-6 h-6 text-amber-500 mb-1" />
-            <span className="text-sm font-semibold text-white">Pigmentos Veganos</span>
-            <span className="text-xs text-zinc-400">100% certificados & cruelty-free</span>
-          </div>
-
-          <div className="flex flex-col items-center p-3">
-            <Sparkles className="w-6 h-6 text-cyan-400 mb-1" />
-            <span className="text-sm font-semibold text-white">Diseños con identidad</span>
-            <span className="text-xs text-zinc-400">Una recomendación hecha para ti</span>
-          </div>
-        </div>
-
+      <div className="relative mx-auto mt-12 grid max-w-[1440px] grid-cols-2 gap-1.5 px-1.5 sm:mt-16 sm:grid-cols-4 sm:gap-3 sm:px-6 lg:px-8">
+        {works.map((work, index) => (
+          <figure key={work.id || work.imagen_url || index} className="group relative overflow-hidden bg-[#111113]">
+            <img
+              src={work.imagen_url}
+              alt={work.titulo || 'Tatuaje de Chakana Ink'}
+              className="aspect-[4/5] w-full object-cover transition-transform duration-700 group-hover:scale-105"
+              loading={index < 2 ? 'eager' : 'lazy'}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#09090B]/80 via-transparent to-transparent" />
+            <figcaption className="absolute inset-x-0 bottom-0 p-3 text-left sm:p-5">
+              <span className="text-[9px] uppercase tracking-[0.2em] text-[#D4AF37] sm:text-[10px]">
+                {work.estilo_nombre || work.nombre_estilo || 'Chakana Ink'}
+              </span>
+              <span className="mt-1 block truncate font-cinzel text-xs text-white sm:text-base">
+                {work.titulo || 'Pieza de autor'}
+              </span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="mt-4 flex justify-center">
+        <button type="button" onClick={onGoToPortfolio} className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.22em] text-zinc-500 transition-colors hover:text-[#D4AF37]">
+          Ver galería completa <ArrowUpRight className="h-3.5 w-3.5" />
+        </button>
       </div>
     </section>
   );
 };
 
+export default Hero;

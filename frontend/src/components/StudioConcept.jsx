@@ -1,105 +1,77 @@
 import React from 'react';
-import { Sparkles, Shield, Compass, Palette, Flame, ArrowRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 
-export const StudioConcept = ({ onGoToQuote }) => {
-  const pillars = [
-    {
-      icon: Compass,
-      title: 'Cosmovisión Andina',
-      desc: 'Interpretación contemporánea de la iconografía andina, geometría sagrada de la Chakana y cosmovisión viva en piezas de autor.',
-      color: 'text-gold-400',
-      border: 'border-gold-500/20'
-    },
-    {
-      icon: Shield,
-      title: 'Bioseguridad Grado Quirúrgico',
-      desc: 'Protocolos asépticos hospitalarios, esterilización con autoclave clase B y material 100% descartable de primer nivel.',
-      color: 'text-emerald-400',
-      border: 'border-emerald-500/20'
-    },
-    {
-      icon: Palette,
-      title: 'Técnicas Magistrales',
-      desc: 'Especialistas dedicados a Neotradicional, Blackwork denso, Realismo Black & Grey fotográfico y micro-precisión Fine Line.',
-      color: 'text-amber-400',
-      border: 'border-amber-500/20'
-    },
-    {
-      icon: Flame,
-      title: 'Materiales Veganos & Éticos',
-      desc: 'Tintas orgánicas importadas de alta saturación, libres de metales pesados y certificadas contra la crueldad animal.',
-      color: 'text-cyan-400',
-      border: 'border-cyan-500/20'
-    }
-  ];
+const galleryFallback = [
+  { titulo: 'Composición de autor', imagen_url: '/img/antebrazoexterno2.jpeg', estilo_nombre: 'Blackwork' },
+  { titulo: 'Tinta y forma', imagen_url: '/img/brazosuperior-tricep.jpeg', estilo_nombre: 'Neotradicional' },
+  { titulo: 'Luz y detalle', imagen_url: '/img/costillas-torso1f.jpeg', estilo_nombre: 'Realismo' },
+  { titulo: 'Trazo esencial', imagen_url: '/img/muslo-pierna1.jpeg', estilo_nombre: 'Fine Line' },
+];
+
+export const StudioConcept = ({ onGoToQuote, portfolio = [], onSelectForQuote }) => {
+  const entries = (Array.isArray(portfolio) ? portfolio : []).slice(4, 8);
+  const works = entries.length ? entries : galleryFallback;
 
   return (
-    <section className="py-12 lg:py-16 relative overflow-hidden bg-gradient-to-b from-dark-950 via-dark-900 to-dark-950 border-t border-white/5">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
-        {/* ENCABEZADO DE CONCEPTO */}
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 text-xs font-bold uppercase tracking-wider mb-4">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Manifiesto de Autor</span>
+    <section className="relative bg-[#09090B] py-16 sm:py-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-8 flex items-end justify-between gap-4 sm:mb-12">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.3em] text-[#D4AF37]">Selección del estudio</p>
+            <h2 className="mt-3 font-cinzel text-2xl font-semibold uppercase tracking-wide text-white sm:text-4xl">
+              Tinta, forma y piel
+            </h2>
           </div>
-          <h2 className="text-3xl sm:text-5xl font-cinzel font-bold text-white tracking-tight">
-            EL CONCEPTO CHAKANA INK
-          </h2>
-          <p className="mt-4 text-base sm:text-lg text-zinc-400 font-light leading-relaxed">
-            No somos una fábrica de tatuajes. Somos un atelier de arte corporal donde cada trazo nace de un diálogo técnico y estético entre la anatomía del cliente y la visión del artista.
+          <a href="#portafolio" className="hidden items-center gap-1.5 pb-1 text-xs uppercase tracking-wider text-zinc-400 transition-colors hover:text-[#D4AF37] sm:inline-flex">
+            Toda la galería <ArrowUpRight className="h-4 w-4" />
+          </a>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
+          {works.map((work, index) => (
+            <button
+              type="button"
+              key={work.id || work.imagen_url || index}
+              onClick={() => onSelectForQuote?.(work)}
+              className={`group relative overflow-hidden border border-white/10 text-left transition-colors hover:border-[#D4AF37]/70 ${index === 1 ? 'sm:translate-y-8' : ''}`}
+              aria-label={`Inspirarme en ${work.titulo || 'este diseño'}`}
+            >
+              <img
+                src={work.imagen_url}
+                alt={work.titulo || 'Tatuaje de autor'}
+                className="aspect-[3/4] w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                loading="lazy"
+              />
+              <span className="absolute inset-0 bg-gradient-to-t from-[#09090B]/85 via-transparent to-transparent" />
+              <span className="absolute inset-x-0 bottom-0 p-3 sm:p-5">
+                <span className="block text-[9px] uppercase tracking-[0.2em] text-[#D4AF37] sm:text-[10px]">
+                  {work.estilo_nombre || work.nombre_estilo || 'Pieza de autor'}
+                </span>
+                <span className="mt-1 block truncate font-cinzel text-xs text-white sm:text-base">
+                  {work.titulo || 'Diseño Chakana Ink'}
+                </span>
+                <span className="mt-2 hidden items-center gap-1 text-[10px] uppercase tracking-wider text-zinc-300 group-hover:text-[#D4AF37] sm:inline-flex">
+                  Inspirarme <ArrowUpRight className="h-3 w-3" />
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-12 flex flex-col items-center justify-between gap-5 border-t border-white/10 pt-8 sm:mt-20 sm:flex-row">
+          <p className="max-w-xl text-center font-cinzel text-lg text-zinc-300 sm:text-left sm:text-2xl">
+            Una idea propia. Una pieza hecha para ti.
           </p>
+          <button
+            onClick={onGoToQuote}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#D4AF37] px-7 text-xs font-semibold uppercase tracking-wider text-[#D4AF37] transition-colors hover:bg-[#D4AF37] hover:text-[#09090B]"
+          >
+            Cotizar Tatuaje <ArrowUpRight className="h-4 w-4" />
+          </button>
         </div>
-
-        {/* PILARES DEL ESTUDIO */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {pillars.map((pillar, idx) => {
-            const Icon = pillar.icon;
-            return (
-              <div
-                key={idx}
-                className={`rounded-2xl p-6 glass-panel border ${pillar.border} bg-dark-900/40 hover:bg-dark-900/80 transition-all duration-300 hover:-translate-y-1`}
-              >
-                <div className={`p-3 rounded-xl bg-white/5 w-fit mb-4 ${pillar.color}`}>
-                  <Icon className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-cinzel font-bold text-white mb-2">
-                  {pillar.title}
-                </h3>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-light">
-                  {pillar.desc}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* LLAMADO A LA ACCIÓN ÚNICO */}
-        <div className="mt-10 text-center">
-          <div className="p-8 sm:p-10 rounded-3xl glass-panel border border-gold-500/30 bg-gradient-to-r from-dark-900 via-dark-850 to-dark-900 max-w-3xl mx-auto shadow-2xl relative overflow-hidden">
-            <h3 className="text-2xl sm:text-3xl font-cinzel font-bold text-white">
-              ¿Listo para plasmar tu próxima pieza?
-            </h3>
-            <p className="mt-3 text-sm text-zinc-300 max-w-xl mx-auto">
-              Cuéntanos qué zona elegiste y comparte tu referencia visual. Te ayudaremos a encontrar al artista indicado y a preparar una cotización a tu medida.
-            </p>
-            <div className="mt-6 flex justify-center">
-              <button
-                onClick={onGoToQuote}
-                className="px-8 py-4 rounded-xl font-bold text-base text-black bg-gradient-to-r from-gold-400 via-amber-500 to-gold-600 hover:brightness-110 active:scale-95 transition-all shadow-xl shadow-gold-500/25 flex items-center gap-3 group"
-              >
-                <Sparkles className="w-5 h-5 group-hover:rotate-12 transition-transform" />
-                <span>Cotizar mi Tatuaje Ahora</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </button>
-            </div>
-          </div>
-        </div>
-
       </div>
     </section>
   );
 };
 
 export default StudioConcept;
-

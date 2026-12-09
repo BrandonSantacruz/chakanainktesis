@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Filter, Sparkles, User, ArrowUpRight, Eye } from 'lucide-react';
+import { Sparkles, User, ArrowUpRight, Eye } from 'lucide-react';
 
 export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], onSelectForQuote, isLoading = false, isStandaloneView = false }) => {
   const [selectedStyle, setSelectedStyle] = useState('ALL');
@@ -8,13 +8,14 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
 
   // Filtrado de portafolio
   const filteredItems = portfolio.filter((item) => {
-    const matchesStyle = selectedStyle === 'ALL' || item.estilo_nombre === selectedStyle;
+    const itemStyle = item.estilo_nombre || item.nombre_estilo || '';
+    const matchesStyle = selectedStyle === 'ALL' || itemStyle === selectedStyle;
     const matchesArtist = selectedArtist === 'ALL' || (item.tatuador_nombre || '').includes(selectedArtist);
     return matchesStyle && matchesArtist;
   });
 
   return (
-    <section id="portafolio" className={`py-12 sm:py-16 relative ${isStandaloneView ? 'min-h-[80vh]' : ''}`}>
+    <section id="portafolio" className={`relative bg-[#09090B] py-12 sm:py-20 ${isStandaloneView ? 'min-h-[80vh]' : ''}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* ENCABEZADO */}
@@ -22,19 +23,19 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
           <div>
             <div className="inline-flex items-center gap-2 text-gold-400 text-xs font-semibold uppercase tracking-widest mb-3">
               <span className="w-2 h-2 rounded-full bg-gold-400 animate-ping" />
-              Galería Exclusiva
+              Archivo de tatuajes · Quito
             </div>
             <h2 className="text-3xl sm:text-5xl font-cinzel font-bold text-white tracking-wide">
-              PORTAFOLIO DE OBRAS
+              Tinta sobre piel
             </h2>
             <p className="mt-3 text-zinc-400 text-base max-w-xl">
-              Explora creaciones recientes realizadas en nuestro estudio. Filtra por estilo artístico o por tu tatuador de preferencia.
+              Piezas de autor del estudio. Explora por estilo o artista.
             </p>
           </div>
 
           <div className="mt-6 md:mt-0 text-sm text-zinc-400">
             {isLoading ? (
-              <span className="text-gold-400 animate-pulse">Consultando catálogo en tiempo real...</span>
+              <span className="text-[#D4AF37] animate-pulse">Reuniendo las piezas del estudio…</span>
             ) : (
               <>Mostrando <span className="font-bold text-gold-400">{filteredItems.length}</span> piezas de autor</>
             )}
@@ -108,7 +109,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
             </div>
             <h3 className="text-xl font-cinzel font-bold text-white mb-2">Portafolio en construcción</h3>
             <p className="text-zinc-400 text-sm leading-relaxed mb-6">
-              Estamos preparando y digitalizando nuevas piezas de autor en la base de datos oficial.
+              Muy pronto habrá nuevas piezas en esta selección.
             </p>
             <button
               onClick={() => { setSelectedStyle('ALL'); setSelectedArtist('ALL'); }}
@@ -118,28 +119,28 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+          <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {filteredItems.map((item) => (
               <div
                 key={item.id}
-                className="group relative rounded-2xl overflow-hidden glass-panel border border-white/10 hover:border-gold-500/40 transition-all duration-300 hover:-translate-y-1 shadow-xl"
+                className="group relative overflow-hidden border border-white/10 bg-[#111113] transition-colors duration-300 hover:border-[#D4AF37]/70"
               >
                 {/* IMAGEN PRINCIPAL */}
-                <div className="aspect-[4/5] w-full overflow-hidden relative bg-dark-900">
+                <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
                   <img
                     src={item.imagen_url}
                     alt={item.titulo}
-                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 filter brightness-95 group-hover:brightness-105"
+                    className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
                     loading="lazy"
                   />
 
                   {/* OVERLAY GRADIENTE */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-dark-950 via-dark-950/20 to-transparent opacity-80 group-hover:opacity-90 transition-opacity" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#09090B]/95 via-[#09090B]/10 to-transparent" />
 
                   {/* BOTÓN VISTA PREVIA RÁPIDA */}
                   <button
                     onClick={() => setModalImage(item)}
-                    className="absolute top-4 right-4 p-2.5 rounded-full bg-dark-950/70 text-white backdrop-blur-md opacity-0 group-hover:opacity-100 transition-all duration-300 hover:bg-gold-500 hover:text-black hover:scale-110"
+                    className="absolute right-2 top-2 rounded-full border border-white/20 bg-[#09090B]/70 p-2.5 text-white opacity-0 backdrop-blur-md transition-all duration-300 hover:border-[#D4AF37] hover:text-[#D4AF37] group-hover:opacity-100 sm:right-3 sm:top-3"
                     title="Ver imagen completa"
                   >
                     <Eye className="w-4 h-4" />
@@ -147,33 +148,28 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
 
                   {/* BADGE DE ESTILO */}
                   <div className="absolute top-4 left-4">
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-dark-900/80 backdrop-blur-md text-gold-400 border border-gold-500/30">
-                      {item.estilo_nombre}
+                    <span className="border border-[#D4AF37]/60 bg-[#09090B]/80 px-2 py-1 text-[8px] font-medium uppercase tracking-wider text-[#D4AF37] backdrop-blur-md sm:px-3 sm:text-[10px]">
+                      {item.estilo_nombre || item.nombre_estilo || 'Estilo de autor'}
                     </span>
                   </div>
                 </div>
 
                 {/* DETALLES DE LA OBRA */}
-                <div className="p-5 relative z-10 -mt-16">
-                  <h3 className="text-lg font-cinzel font-bold text-white group-hover:text-gold-300 transition-colors">
+                <div className="absolute inset-x-0 bottom-0 z-10 p-2.5 sm:p-4">
+                  <h3 className="truncate font-cinzel text-xs font-semibold text-white transition-colors group-hover:text-[#D4AF37] sm:text-base">
                     {item.titulo}
                   </h3>
-                  <p className="text-xs text-zinc-400 line-clamp-2 mt-1">
-                    {item.descripcion}
-                  </p>
+                  <p className="mt-1 truncate text-[9px] text-zinc-300 sm:text-xs">{item.tatuador_nombre}</p>
 
-                  <div className="mt-4 pt-4 border-t border-white/10 flex items-center justify-between">
-                    <div>
-                      <span className="block text-[10px] uppercase tracking-wider text-zinc-500">Artista</span>
-                      <span className="text-xs font-medium text-zinc-200">{item.tatuador_nombre}</span>
-                    </div>
+                  <div className="mt-2 flex items-center justify-between gap-1 sm:mt-3">
+                    <span className="truncate text-[8px] uppercase tracking-wider text-zinc-400 sm:text-[10px]">{item.zona_cuerpo || item.estilo_nombre}</span>
 
                     <button
                       onClick={() => onSelectForQuote(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-gold-400 hover:text-black bg-gold-500/10 hover:bg-gold-500 border border-gold-500/30 hover:border-gold-500 transition-all active:scale-95"
+                      className="inline-flex shrink-0 items-center gap-1 border border-[#D4AF37]/70 px-2 py-1.5 text-[8px] font-semibold uppercase tracking-wider text-[#D4AF37] transition-colors hover:bg-[#D4AF37] hover:text-[#09090B] sm:px-3 sm:text-[10px]"
                     >
-                      <span>Inspirarme</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      <span>Elegir</span>
+                      <ArrowUpRight className="h-3 w-3" />
                     </button>
                   </div>
                 </div>
@@ -203,7 +199,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
             </div>
             <div className="p-6 flex items-center justify-between">
               <div>
-                <span className="text-xs font-semibold text-gold-400 uppercase">{modalImage.estilo_nombre}</span>
+                <span className="text-xs font-semibold text-gold-400 uppercase">{modalImage.estilo_nombre || modalImage.nombre_estilo}</span>
                 <h4 className="text-xl font-cinzel font-bold text-white">{modalImage.titulo}</h4>
                 <p className="text-xs text-zinc-400 mt-1">Por {modalImage.tatuador_nombre}</p>
               </div>

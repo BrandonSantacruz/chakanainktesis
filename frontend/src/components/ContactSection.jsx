@@ -67,7 +67,7 @@ export const ContactSection = () => {
                 href="https://wa.me/593995776438?text=Hola%20Chakana%20Ink,%20deseo%20informaci%C3%B3n%20sobre%20un%20tatuaje"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition-all shadow-lg shadow-emerald-600/20 active:scale-95"
+                className="inline-flex items-center gap-2.5 rounded-full border border-[#D4AF37] px-6 py-3.5 text-sm font-bold text-[#D4AF37] transition-colors hover:bg-[#D4AF37] hover:text-[#09090B] active:scale-95"
               >
                 <MessageCircle className="w-5 h-5" />
                 <span>Hablar por WhatsApp (+593 995776438)</span>
@@ -99,10 +99,10 @@ export const ContactSection = () => {
               
               <div className="absolute bottom-6 left-6 right-6 p-6 rounded-2xl bg-dark-950/80 backdrop-blur-md border border-white/10">
                 <div className="flex items-center gap-3">
-                  <div className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Estudio Abierto & Operativo</span>
+                  <div className="h-2.5 w-2.5 rounded-full bg-[#D4AF37]" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">Atención con cita previa</span>
                 </div>
-                <h5 className="font-cinzel text-lg font-bold text-white mt-1">Chakana Ink Tattoo Studio & Atelier</h5>
+                <h5 className="mt-1 font-cinzel text-lg font-bold text-white">Chakana Ink · Estudio de tatuajes</h5>
                 <p className="text-xs text-zinc-400 mt-1">Quito, Ecuador. Tu lugar seguro para crear arte corporal.</p>
               </div>
             </div>

@@ -113,10 +113,16 @@ export function App() {
           <div className="animate-fadeIn">
             <Hero
               onGoToQuote={handleGoToQuote}
-              onGoToTracking={() => handleGoToTracking('CHK-8592')}
+              onGoToTracking={() => handleGoToTracking()}
+              onGoToPortfolio={() => { setActiveView('portafolio'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              portfolio={portfolio}
             />
 
-            <StudioConcept onGoToQuote={handleGoToQuote} />
+            <StudioConcept
+              portfolio={portfolio}
+              onGoToQuote={handleGoToQuote}
+              onSelectForQuote={handleSelectPortfolioForQuote}
+            />
 
             <ContactSection />
 
@@ -143,6 +149,7 @@ export function App() {
           <div className="animate-fadeIn">
             <ArtistsSection
               artists={artists}
+              portfolio={portfolio}
               onSelectArtistForQuote={handleSelectArtistForQuote}
               isLoading={isLoadingData}
               isStandaloneView={true}

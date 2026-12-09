@@ -435,7 +435,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
             <span>Sin Registro • Asesoría personalizada</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-cinzel font-bold text-white leading-tight">
-            COTIZA TU IDEA DE TATUAJE
+            COTIZA TU IDEA
           </h2>
           <p className="mt-3 text-zinc-400 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
             Cuéntanos tu idea o sube una referencia visual y te recomendaremos la mejor pieza y artista de autor para tu piel.

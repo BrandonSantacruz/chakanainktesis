@@ -94,13 +94,13 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
         <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 text-xs font-bold uppercase tracking-wider mb-3">
             <Search className="w-3.5 h-3.5" />
-            <span>Portal del Cliente Sin Cuenta</span>
+            <span>Seguimiento de cita</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-cinzel font-bold text-white">
-            RASTREO DE SOLICITUD
+            RASTREA TU CITA
           </h2>
           <p className="mt-3 text-zinc-400 text-sm sm:text-base max-w-lg mx-auto">
-            Ingresa tu código único para revisar si tu cotización está lista, el precio estimado o la fecha de tu cita agendada.
+            Ingresa tu código para consultar el estado, tu cotización y los detalles de la cita.
           </p>
         </div>
 
@@ -193,12 +193,12 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                     </h3>
                     <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
                       trackingData.estado_solicitud === 'CITADO'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        ? 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/50'
                         : trackingData.estado_solicitud === 'APROBADA'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        ? 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/50'
                         : trackingData.estado_solicitud === 'COTIZADO'
-                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        ? 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/50'
+                        : 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/50'
                     }`}>
                       {trackingData.estado_solicitud}
                     </span>
@@ -230,7 +230,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                   {/* PASO 1: PENDIENTE */}
                   <div className="relative z-10 flex flex-col items-center text-center">
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all ${
-                      currentStep >= 1 ? 'bg-gold-500 text-black shadow-lg shadow-gold-500/30' : 'bg-dark-850 text-zinc-500 border border-white/10'
+                      currentStep >= 1 ? 'bg-[#D4AF37] text-[#09090B]' : 'bg-[#111113] text-zinc-500 border border-white/10'
                     }`}>
                       {currentStep > 1 ? <CheckCircle2 className="w-6 h-6 stroke-[3]" /> : '1'}
                     </div>
@@ -241,7 +241,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                   {/* PASO 2: COTIZADO */}
                   <div className="relative z-10 flex flex-col items-center text-center">
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all ${
-                      currentStep >= 2 ? 'bg-cyan-500 text-black shadow-lg shadow-cyan-500/30' : 'bg-dark-850 text-zinc-500 border border-white/10'
+                      currentStep >= 2 ? 'bg-[#D4AF37] text-[#09090B]' : 'bg-[#111113] text-zinc-500 border border-white/10'
                     }`}>
                       {currentStep > 2 ? <CheckCircle2 className="w-6 h-6 stroke-[3]" /> : '2'}
                     </div>
@@ -252,7 +252,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                   {/* PASO 3: CITADO */}
                   <div className="relative z-10 flex flex-col items-center text-center">
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all ${
-                      currentStep >= 3 ? 'bg-emerald-500 text-black shadow-lg shadow-emerald-500/30' : 'bg-dark-850 text-zinc-500 border border-white/10'
+                      currentStep >= 3 ? 'bg-[#D4AF37] text-[#09090B]' : 'bg-[#111113] text-zinc-500 border border-white/10'
                     }`}>
                       {currentStep === 3 ? <CheckCircle2 className="w-6 h-6 stroke-[3]" /> : '3'}
                     </div>
@@ -323,13 +323,13 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
 
             {/* SECCIÓN SI YA TIENE CITA AGENDADA */}
             {trackingData.fecha_cita_programada && (
-              <div className="p-6 sm:p-8 rounded-3xl bg-emerald-950/20 border-2 border-emerald-500/40 shadow-xl">
+              <div className="border border-[#D4AF37]/50 bg-[#111113] p-6 sm:p-8">
                 <div className="flex items-start gap-4">
-                  <div className="p-3 rounded-2xl bg-emerald-500 text-black">
+                  <div className="bg-[#D4AF37] p-3 text-[#09090B]">
                     <Calendar className="w-6 h-6" />
                   </div>
                   <div>
-                    <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
+                    <span className="text-xs font-bold uppercase tracking-widest text-[#D4AF37]">
                       Cita Agendada & Confirmada
                     </span>
                     <h4 className="text-xl sm:text-2xl font-cinzel font-bold text-white mt-1">
@@ -340,7 +340,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                         day: 'numeric',
                       })}
                     </h4>
-                    <p className="text-sm text-emerald-200 mt-1">
+                    <p className="mt-1 text-sm text-zinc-300">
                       Hora: {new Date(trackingData.fecha_cita_programada).toLocaleTimeString('es-ES', {
                         hour: '2-digit',
                         minute: '2-digit',
@@ -401,7 +401,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
                 href={`https://wa.me/593995776438?text=Hola%20Chakana%20Ink,%20consulto%20por%20mi%20solicitud%20código%20${trackingData.codigo_seguimiento}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all shadow-md shadow-emerald-600/20"
+                className="inline-flex items-center gap-2.5 rounded-full border border-[#D4AF37]/70 px-6 py-3 text-xs font-bold text-[#D4AF37] transition-colors hover:bg-[#D4AF37] hover:text-[#09090B] sm:text-sm"
               >
                 <MessageCircle className="w-4 h-4" />
                 <span>Coordinar detalles de esta solicitud por WhatsApp</span>
