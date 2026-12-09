@@ -514,7 +514,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
               <div>
                 <h3 className="text-xl font-cinzel font-bold text-white">Publicar Nueva Obra en Portafolio</h3>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  Al subir una foto se indexa y se le genera su vector de similitud para la IA de recomendación.
+                  Al subir una foto, quedará disponible para las recomendaciones de diseño del estudio.
                 </p>
               </div>
             </div>

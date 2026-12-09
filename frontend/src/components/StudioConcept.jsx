@@ -81,7 +81,7 @@ export const StudioConcept = ({ onGoToQuote }) => {
               ¿Listo para plasmar tu próxima pieza?
             </h3>
             <p className="mt-3 text-sm text-zinc-300 max-w-xl mx-auto">
-              Nuestra IA analizará la zona del cuerpo elegida y tu referencia visual para conectarte con el artista ideal y calcular tu cotización personalizada.
+              Cuéntanos qué zona elegiste y comparte tu referencia visual. Te ayudaremos a encontrar al artista indicado y a preparar una cotización a tu medida.
             </p>
             <div className="mt-6 flex justify-center">
               <button

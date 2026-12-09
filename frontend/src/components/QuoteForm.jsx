@@ -213,7 +213,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     } catch (err) {
       console.error('Error al analizar con IA:', err);
       setAiResult(null);
-      setErrorMessage(err.message || 'No se pudo conectar con el servidor de IA.');
+      setErrorMessage(err.message || 'No pudimos preparar tu recomendación en este momento.');
       return null;
     } finally {
       setIsLoading(false);
@@ -432,13 +432,13 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
           <div className="text-center mb-10 sm:mb-12">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gold-500/10 border border-gold-500/30 text-gold-400 text-xs font-bold uppercase tracking-wider mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Sin Registro • Asesoría de IA Instantánea</span>
+            <span>Sin Registro • Asesoría personalizada</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-cinzel font-bold text-white leading-tight">
             COTIZA TU IDEA DE TATUAJE
           </h2>
           <p className="mt-3 text-zinc-400 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
-            Selecciona la zona del cuerpo y describe tu idea o adjunta una referencia visual. Nuestro motor multimodal (CLIP + Gemini) te recomendará la mejor pieza de autor.
+            Cuéntanos tu idea o sube una referencia visual y te recomendaremos la mejor pieza y artista de autor para tu piel.
           </p>
         </div>
 
@@ -452,9 +452,9 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                 <Sparkles className="w-6 h-6 animate-spin" style={{ animationDuration: '3s' }} />
               </div>
               <div className="min-w-0">
-                <h4 className="text-sm font-bold text-white">Analizando con Modelo CLIP + Gemini...</h4>
+                <h4 className="text-sm font-bold text-white">Buscando la pieza y el artista ideales para tu idea…</h4>
                 <p className="text-xs text-zinc-400 mt-0.5 truncate">
-                  Validando coherencia anatómica, similitud vectorial y adaptabilidad al cuerpo.
+                  Revisando tu idea y la zona elegida para encontrar opciones que conecten contigo.
                 </p>
               </div>
             </div>
@@ -532,7 +532,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                     Zona del Cuerpo <span className="text-amber-500">*</span>
                   </label>
                   <span className="text-[10px] text-gold-400 font-semibold">
-                    Activa análisis de IA instantáneo
+                    Cuéntanos tu idea para recibir una recomendación
                   </span>
                 </div>
                 <select
@@ -590,7 +590,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   </div>
                   <div className="min-w-0">
                     <h5 className="font-bold text-xs uppercase tracking-wider text-red-300 flex items-center gap-2">
-                      <span>Error de Validación / Contradicción (IA)</span>
+                      <span>Revisemos juntos la zona y la idea</span>
                     </h5>
                     <p className="mt-1 text-xs sm:text-sm text-zinc-100 leading-relaxed font-normal">
                       {errorMessage}
@@ -613,28 +613,28 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
             {/* Descripción + Botón Analizar con IA Habilitado por Zona */}
             <div className="order-1">
-              <h3 className="text-sm font-bold text-gold-400 uppercase tracking-wider mb-4">1. Idea y Referencia IA</h3>
+              <h3 className="text-sm font-bold text-gold-400 uppercase tracking-wider mb-4">1. Tu idea y referencia</h3>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
                   Descripción Conceptual de tu Idea <span className="text-zinc-500 font-normal">(Opcional)</span>
                 </label>
 
-                {/* BOTÓN "ANALIZAR CON IA": Wired to handleAnalyzeAI */}
+                {/* Solicita una recomendación personalizada del estudio. */}
                 <button
                   type="button"
                   disabled={!formData.zona_cuerpo || isLoading || isAnalyzingAI}
                   onClick={handleAnalyzeAI}
                   className="min-h-[38px] text-xs font-bold px-3.5 py-1.5 rounded-lg bg-gold-500/15 hover:bg-gold-500/25 text-gold-400 border border-gold-500/40 hover:border-gold-500/60 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-                  title="Ejecuta la recomendación de estilo y artista con base en la zona anatómica"
+                  title="Encuentra una pieza y un artista para la zona que elegiste"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-                  <span>{isLoading || isAnalyzingAI ? 'Analizando...' : 'Analizar con IA'}</span>
+                  <span>{isLoading || isAnalyzingAI ? 'Buscando opciones…' : 'Obtener recomendación'}</span>
                 </button>
               </div>
 
               <textarea
                 rows={4}
-                placeholder="Describe tu idea, símbolos, si deseas color o sombras densas. (Si lo dejas en blanco, la IA te sugerirá una pieza de autor basada en la zona seleccionada)."
+                placeholder="Cuéntanos qué te inspira, qué símbolos imaginas y si prefieres color o sombras. Si aún no tienes una idea definida, te mostraremos opciones para la zona que elegiste."
                 value={formData.descripcion_idea}
                 onChange={(e) => {
                   setFormData({ ...formData, descripcion_idea: e.target.value });
@@ -646,11 +646,11 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
             </div>
 
-            {/* Subida de foto con conversión automática a Base64 */}
+            {/* Referencia visual del cliente */}
             <div className="order-1">
               <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
                 Foto de Referencia o Boceto
-                <span className="ml-1 text-zinc-500 font-normal normal-case">(Opcional · CLIP multimodal)</span>
+                <span className="ml-1 text-zinc-500 font-normal normal-case">(Opcional)</span>
               </label>
 
               {imagePreview ? (
@@ -664,10 +664,10 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                     <div className="min-w-0">
                       <span className="text-xs font-bold text-white flex items-center gap-1.5">
                         <ImageIcon className="w-4 h-4 text-gold-400 shrink-0" />
-                        Imagen convertida a Base64
+                        Referencia lista
                       </span>
                       <span className="text-[11px] text-zinc-400 block mt-0.5">
-                        Lista para análisis visual CLIP en {formData.zona_cuerpo}
+                        La tendremos en cuenta para tu recomendación en {formData.zona_cuerpo}
                       </span>
                     </div>
                   </div>
@@ -680,7 +680,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                       className="min-h-[44px] px-4 py-2.5 text-sm font-bold rounded-xl bg-gold-500 hover:bg-gold-400 text-black transition-colors flex items-center gap-2 shadow-md shadow-gold-500/20 cursor-pointer disabled:opacity-50"
                     >
                       <Sparkles className="w-4 h-4" />
-                      <span>{isLoading || isAnalyzingAI ? 'Analizando...' : 'Analizar imagen con IA'}</span>
+                      <span>{isLoading || isAnalyzingAI ? 'Buscando opciones…' : 'Obtener recomendación'}</span>
                     </button>
                     <button
                       type="button"
@@ -701,7 +701,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                     Haz clic o arrastra una imagen de referencia aquí
                   </span>
                   <span className="text-xs text-zinc-500 mt-1 text-center">
-                    Formatos JPG, PNG, WebP — Se codifica en Base64 automáticamente
+                    Subir foto de referencia o boceto — Formatos JPG, PNG o WebP
                   </span>
                   <span className="mt-3 inline-flex items-center gap-1.5 text-xs text-gold-400 bg-gold-500/10 border border-gold-500/30 px-3 py-1.5 rounded-full">
                     <Camera className="w-3.5 h-3.5" />
@@ -724,7 +724,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
             <div className="order-2 grid grid-cols-1 sm:grid-cols-2 gap-5 pt-4 border-t border-white/10">
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-2">
-                  Estilo Preferido <span className="font-normal text-zinc-500">(La IA lo sugiere automáticamente)</span>
+                  Estilo Preferido <span className="font-normal text-zinc-500">(te ayudaremos a elegirlo)</span>
                 </label>
                 <select
                   value={formData.estilo_sugerido_id}
@@ -740,7 +740,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
               <div>
                 <label className="block text-xs font-semibold text-zinc-400 mb-2">
-                  Tatuador Sugerido <span className="font-normal text-zinc-500">(La IA lo recomienda automáticamente)</span>
+                  Tatuador Sugerido <span className="font-normal text-zinc-500">(según tu idea y estilo)</span>
                 </label>
                 <select
                   value={formData.tatuador_sugerido_id}

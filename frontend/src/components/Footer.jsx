@@ -1,5 +1,12 @@
 import React from 'react';
-import { Instagram, Facebook, ShieldCheck } from 'lucide-react';
+const SocialIcon = ({ type, className = 'w-4 h-4' }) => {
+  const paths = {
+    instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="18" cy="6" r=".8" fill="currentColor" stroke="none" /></>,
+    tiktok: <path d="M14 3v11.1a4.1 4.1 0 1 1-3.2-4V13a1.2 1.2 0 1 0 1.2 1.2V3h2.2c.4 2.1 1.7 3.4 3.8 3.8v2.3A7.7 7.7 0 0 1 14 7.2" />,
+    whatsapp: <><path d="M20.2 11.8a8.2 8.2 0 0 1-12.1 7.1L4 20l1.2-4A8.2 8.2 0 1 1 20.2 11.8Z" /><path d="M9 8.3c.2-.4.5-.4.8-.4h.4c.2 0 .3.1.4.4l.7 1.6c.1.3.1.5-.1.7l-.5.6c-.2.2-.2.4 0 .7.5.8 1.1 1.4 1.9 1.8.3.2.5.1.7-.1l.7-.8c.2-.2.4-.2.7-.1l1.5.7c.3.1.4.3.4.5 0 .4-.2 1.2-.7 1.6-.5.5-1.2.8-2 .7-1.1-.1-2.4-.7-3.7-1.8-1.1-.9-1.9-2.1-2.2-3.2-.3-1 .1-2 .5-2.6Z" /></>
+  };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}>{paths[type]}</svg>;
+};
 
 export const Footer = ({ onGoToQuote, onGoToTracking }) => {
   return (
@@ -21,7 +28,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
               </span>
             </div>
             <p className="mt-4 text-xs sm:text-sm text-zinc-400 max-w-sm leading-relaxed">
-              Estudio de tatuajes de autor en Quito, Ecuador. Fusión de cosmovisión andina, bioseguridad y tecnología de visión artificial al servicio de tu expresión corporal.
+              Estudio de tatuajes de autor en Quito, Ecuador. Arte con raíz andina, cuidado y atención personalizada para expresar lo que llevas dentro.
             </p>
             <div className="mt-4 flex items-center gap-3">
               <span className="text-xs text-zinc-500">Quito, Ecuador</span>
@@ -40,7 +47,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
               </li>
               <li>
                 <button onClick={onGoToQuote} className="hover:text-gold-400 transition-colors text-left">
-                  Cotizador Inteligente con IA
+                  Asesoría personalizada para tu tatuaje
                 </button>
               </li>
               <li>
@@ -67,7 +74,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
 
           {/* COLUMNA 4: REDES OFICIALES */}
           <div>
-            <h4 className="text-xs font-bold text-white uppercase tracking-widest mb-4">Contacto Oficial</h4>
+            <h4 className="text-xs font-bold text-white uppercase tracking-widest mb-4">CONTACTO OFICIAL</h4>
             <ul className="space-y-2 text-xs">
               <li>
                 <a
@@ -76,6 +83,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
                   rel="noopener noreferrer"
                   className="text-emerald-400 hover:text-emerald-300 transition-colors font-medium flex items-center gap-1.5"
                 >
+                  <SocialIcon type="whatsapp" className="w-4 h-4" />
                   <span>WhatsApp: +593 995776438</span>
                 </a>
               </li>
@@ -86,7 +94,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
                   rel="noopener noreferrer"
                   className="hover:text-gold-400 transition-colors flex items-center gap-1.5"
                 >
-                  <Instagram className="w-3.5 h-3.5 text-gold-400" />
+                  <SocialIcon type="instagram" className="w-3.5 h-3.5 text-gold-400" />
                   <span>@chakanaink593 (Estudio)</span>
                 </a>
               </li>
@@ -98,7 +106,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
                   rel="noopener noreferrer"
                   className="hover:text-white transition-colors block text-[11px] text-zinc-300"
                 >
-                  Josué Ink • TikTok @jotastattoo
+                  <span className="inline-flex items-center gap-1.5"><SocialIcon type="tiktok" className="w-3.5 h-3.5" />Josué Ink • TikTok @jotastattoo</span>
                 </a>
                 <a
                   href="https://www.tiktok.com/@steveblackink"
@@ -106,7 +114,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
                   rel="noopener noreferrer"
                   className="hover:text-white transition-colors block text-[11px] text-zinc-300 mt-1"
                 >
-                  Stev Black • TikTok @steveblackink
+                  <span className="inline-flex items-center gap-1.5"><SocialIcon type="tiktok" className="w-3.5 h-3.5" />Stev Black • TikTok @steveblackink</span>
                 </a>
                 <a
                   href="https://www.instagram.com/steveblackink/"
@@ -114,7 +122,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
                   rel="noopener noreferrer"
                   className="hover:text-gold-400 transition-colors block text-[11px] text-zinc-400 mt-0.5"
                 >
-                  Stev Black • IG @steveblackink
+                  <span className="inline-flex items-center gap-1.5"><SocialIcon type="instagram" className="w-3.5 h-3.5" />Stev Black • IG @steveblackink</span>
                 </a>
               </li>
             </ul>
@@ -124,7 +132,7 @@ export const Footer = ({ onGoToQuote, onGoToTracking }) => {
 
         {/* COPYRIGHT */}
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-500 gap-4">
-          <p>© {new Date().getFullYear()} Chakana Ink Tattoo Studio. Todos los derechos reservados.</p>
+          <p>© {new Date().getFullYear()} Estudio Chakana Ink. Todos los derechos reservados.</p>
           <div className="flex items-center gap-2 text-zinc-400">
             <span>Arte de autor & bioseguridad certificada</span>
           </div>

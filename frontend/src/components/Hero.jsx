@@ -13,7 +13,7 @@ export const Hero = ({ onGoToQuote, onGoToTracking }) => {
         {/* BADGE SUPERIOR */}
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-gold-500/30 text-gold-400 text-xs sm:text-sm font-medium mb-8 backdrop-blur-md glow-gold">
           <Sparkles className="w-4 h-4 text-gold-400 animate-spin" style={{ animationDuration: '6s' }} />
-          <span>Nuevo: Recomendación estética instantánea con Inteligencia Artificial</span>
+          <span>Una guía creativa para tu próximo tatuaje</span>
         </div>
 
         {/* TÍTULO PRINCIPAL */}
@@ -68,8 +68,8 @@ export const Hero = ({ onGoToQuote, onGoToTracking }) => {
 
           <div className="flex flex-col items-center p-3">
             <Sparkles className="w-6 h-6 text-cyan-400 mb-1" />
-            <span className="text-sm font-semibold text-white">Visión Artificial CLIP</span>
-            <span className="text-xs text-zinc-400">Recomendación personalizada</span>
+            <span className="text-sm font-semibold text-white">Diseños con identidad</span>
+            <span className="text-xs text-zinc-400">Una recomendación hecha para ti</span>
           </div>
         </div>
 

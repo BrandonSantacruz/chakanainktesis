@@ -182,12 +182,12 @@ export const INITIAL_FAQS = [
     respuesta: 'No. En Chakana Ink no necesitas registrarte ni recordar contraseñas. Al enviar tu idea o foto de referencia, el sistema te asigna un Código Único de Seguimiento (ej: CHK-8592) con el que puedes revisar el estado y precio en cualquier momento.'
   },
   {
-    pregunta: '¿Cómo funciona la recomendación inteligente con IA?',
-    respuesta: 'Utilizamos el modelo de visión artificial CLIP (openai/clip-vit-base-patch32). Nuestro sistema analiza la foto de referencia o la descripción conceptual que ingresas, la compara matemáticamente con el catálogo de obras del estudio y te sugiere el estilo artístico y el tatuador más afín.'
+    pregunta: '¿Cómo me ayudan a elegir un diseño y artista?',
+    respuesta: 'Cuéntanos qué tienes en mente o comparte una foto de referencia. Revisaremos tu idea, la zona del cuerpo y los diseños del estudio para recomendarte una pieza y un artista que conecten contigo.'
   },
   {
     pregunta: '¿Cuánto tiempo tarda en responderse una cotización?',
-    respuesta: 'El equipo técnico o el artista asignado evalúa la viabilidad, el tamaño y la complejidad de la pieza. Generalmente recibes tu cotización con el precio estimado y número de sesiones en menos de 24 a 48 horas hábiles.'
+    respuesta: 'Nuestro equipo o el artista asignado revisará la viabilidad, el tamaño y la complejidad de la pieza. Por lo general recibirás el precio estimado y el número de sesiones en 24 a 48 horas hábiles.'
   },
   {
     pregunta: '¿Qué cuidados debo tener antes de mi sesión de tatuaje?',
