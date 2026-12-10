@@ -7,7 +7,10 @@ import {
     generateGeminiAdvisory,
     generateGeminiTechnicalReview,
     buildJustificationReview,
-    recommendStylesAndArtists
+    recommendStylesAndArtists,
+    warmAiCatalogCache,
+    warmAiEmbeddingModel,
+    invalidateAiCatalogCache
 } from '../../backend/services/aiService.js';
 
 export {
@@ -19,7 +22,10 @@ export {
     generateGeminiAdvisory,
     generateGeminiTechnicalReview,
     buildJustificationReview,
-    recommendStylesAndArtists
+    recommendStylesAndArtists,
+    warmAiCatalogCache,
+    warmAiEmbeddingModel,
+    invalidateAiCatalogCache
 };
 
 export default {
@@ -31,5 +37,8 @@ export default {
     generateGeminiAdvisory,
     generateGeminiTechnicalReview,
     buildJustificationReview,
-    recommendStylesAndArtists
+    recommendStylesAndArtists,
+    warmAiCatalogCache,
+    warmAiEmbeddingModel,
+    invalidateAiCatalogCache
 };

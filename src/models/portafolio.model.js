@@ -1,5 +1,6 @@
 import { pool, query } from '../config/db.js';
 import { writeAuditLog } from '../services/audit.service.js';
+import { invalidateAiCatalogCache } from '../services/aiService.js';
 
 export const PortafolioModel = {
     async findAll({ tatuadorId, estiloId, limit = 50, offset = 0 } = {}) {
@@ -76,6 +77,7 @@ export const PortafolioModel = {
                 details: { titulo, estilo_id, tatuador_id }
             });
             await client.query('COMMIT');
+            invalidateAiCatalogCache();
             return res.rows[0];
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
@@ -106,6 +108,7 @@ export const PortafolioModel = {
                 details: { titulo, estilo_id }
             });
             await client.query('COMMIT');
+            invalidateAiCatalogCache();
             return res.rows[0];
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});

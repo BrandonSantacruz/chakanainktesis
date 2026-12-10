@@ -18,6 +18,54 @@ import { DatePickerInput } from './DatePickerInput.jsx';
 const NOMBRE_STRICT_REGEX = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]{3,50}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+function readAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function prepareReferenceImage(file) {
+  let image;
+  let objectUrl;
+  try {
+    if (typeof createImageBitmap === 'function') {
+      image = await createImageBitmap(file);
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () => reject(new Error('No se pudo procesar la imagen seleccionada.'));
+        element.src = objectUrl;
+      });
+    }
+
+    const width = image.width || image.naturalWidth;
+    const height = image.height || image.naturalHeight;
+    if (Math.max(width, height) <= 1024 && file.size <= 1024 * 1024) {
+      return await readAsDataUrl(file);
+    }
+
+    const scale = Math.min(1, 1024 / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('No se pudo optimizar la imagen seleccionada.');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const compressedBlob = await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('No se pudo comprimir la imagen.')), 'image/jpeg', 0.82);
+    });
+    return await readAsDataUrl(compressedBlob);
+  } finally {
+    image?.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
 /**
  * Detecta si una cadena contiene caracteres basura repetitivos o tecleo sin sentido
  */
@@ -99,6 +147,8 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   // Estados de IA
   const [isLoading,         setIsLoading]         = useState(false);
   const [isAnalyzingAI,     setIsAnalyzingAI]     = useState(false);
+  const [aiProgressMessage, setAiProgressMessage] = useState('');
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [aiResult,          setAiResult]          = useState(null);
   const [suggestionApplied, setSuggestionApplied] = useState(false);
 
@@ -113,6 +163,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   const [showModal,          setShowModal]          = useState(false);
 
   const errorTimeoutRef = useRef(null);
+  const aiProgressTimeoutRef = useRef(null);
 
   const showErrorBanner = (msg) => {
     setErrorMessage(msg);
@@ -162,7 +213,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   }, [prefilledData]);
 
   // ── Conversión automática de imagen a Base64 con FileReader ─────────────────
-  const handleImageFileChange = (e) => {
+  const handleImageFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -171,15 +222,18 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const b64 = ev.target.result;
+    setIsProcessingImage(true);
+    try {
+      const b64 = await prepareReferenceImage(file);
       setImagePreview(b64);
       setImageBase64(b64);
       setFormData((prev) => ({ ...prev, imagen_referencia_url: b64 }));
       if (errorMessage) setErrorMessage(null);
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      showErrorBanner(error.message || 'No se pudo preparar la imagen de referencia.');
+    } finally {
+      setIsProcessingImage(false);
+    }
   };
 
   const removeImage = () => {
@@ -197,6 +251,11 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
     setIsLoading(true);
     setIsAnalyzingAI(true);
+    setAiProgressMessage(imageBase64 ? 'Analizando estilo y paleta...' : 'Analizando tu idea y la zona elegida...');
+    if (aiProgressTimeoutRef.current) clearTimeout(aiProgressTimeoutRef.current);
+    aiProgressTimeoutRef.current = window.setTimeout(() => {
+      setAiProgressMessage('Buscando referencias similares en el portafolio...');
+    }, 1100);
     setErrorMessage(null);
     if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
     setSuggestionApplied(false);
@@ -219,6 +278,9 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     } finally {
       setIsLoading(false);
       setIsAnalyzingAI(false);
+      if (aiProgressTimeoutRef.current) clearTimeout(aiProgressTimeoutRef.current);
+      aiProgressTimeoutRef.current = null;
+      setAiProgressMessage('');
     }
   };
 
@@ -453,7 +515,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                 <Sparkles className="w-6 h-6 animate-spin" style={{ animationDuration: '3s' }} />
               </div>
               <div className="min-w-0">
-                <h4 className="text-sm font-bold text-white">Buscando la pieza y el artista ideales para tu idea…</h4>
+                <h4 className="text-sm font-bold text-white">{aiProgressMessage || 'Preparando tu recomendación...'}</h4>
                 <p className="text-xs text-zinc-400 mt-0.5 truncate">
                   Revisando tu idea y la zona elegida para encontrar opciones que conecten contigo.
                 </p>
@@ -623,7 +685,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                 {/* Solicita una recomendación personalizada del estudio. */}
                 <button
                   type="button"
-                  disabled={!formData.zona_cuerpo || isLoading || isAnalyzingAI}
+                  disabled={!formData.zona_cuerpo || isLoading || isAnalyzingAI || isProcessingImage}
                   onClick={handleAnalyzeAI}
                   className="min-h-[38px] text-xs font-bold px-3.5 py-1.5 rounded-lg bg-gold-500/15 hover:bg-gold-500/25 text-gold-400 border border-gold-500/40 hover:border-gold-500/60 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                   title="Encuentra una pieza y un artista para la zona que elegiste"
@@ -676,7 +738,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <button
                       type="button"
-                      disabled={isLoading || isAnalyzingAI}
+                      disabled={isLoading || isAnalyzingAI || isProcessingImage}
                       onClick={handleAnalyzeAI}
                       className="min-h-[44px] px-4 py-2.5 text-sm font-bold rounded-xl bg-gold-500 hover:bg-gold-400 text-black transition-colors flex items-center gap-2 shadow-md shadow-gold-500/20 cursor-pointer disabled:opacity-50"
                     >
@@ -699,7 +761,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                     <UploadCloud className="w-8 h-8" />
                   </div>
                   <span className="text-sm font-semibold text-zinc-200 mt-3 text-center">
-                    Haz clic o arrastra una imagen de referencia aquí
+                    {isProcessingImage ? 'Optimizando tu imagen...' : 'Haz clic o arrastra una imagen de referencia aquí'}
                   </span>
                   <span className="text-xs text-zinc-500 mt-1 text-center">
                     Subir foto de referencia o boceto — Formatos JPG, PNG o WebP

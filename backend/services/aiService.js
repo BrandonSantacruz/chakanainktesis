@@ -4,6 +4,29 @@ import { query } from '../config/db.js';
 const HF_MODEL = 'sentence-transformers/clip-ViT-B-32';
 const HF_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_MODEL}`;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+let aiCatalogCache = null;
+let aiCatalogCachePromise = null;
+let aiCatalogCacheRevision = 0;
+
+export function invalidateAiCatalogCache() {
+    aiCatalogCacheRevision += 1;
+    aiCatalogCache = null;
+    aiCatalogCachePromise = null;
+}
+
+export async function warmAiCatalogCache() {
+    return fetchActiveAiCatalog();
+}
+
+let embeddingModelWarmPromise = null;
+export function warmAiEmbeddingModel() {
+    if (embeddingModelWarmPromise) return embeddingModelWarmPromise;
+    if (!process.env.HUGGINGFACE_API_KEY) return Promise.resolve(null);
+    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL7sAAAAASUVORK5CYII=', 'base64');
+    embeddingModelWarmPromise = getEmbeddingFromHuggingFace({ imageBuffer: tinyPng })
+        .catch(() => null);
+    return embeddingModelWarmPromise;
+}
 
 // ==============================================================================
 // 1. UTILIDADES VECTORIALES & MATEMÁTICAS
@@ -371,7 +394,12 @@ export async function generateGeminiTechnicalReview({ ideaText, tatuadorNombre, 
 // ==============================================================================
 
 async function fetchActiveAiCatalog() {
-    const result = await query(`
+    if (aiCatalogCache) return aiCatalogCache;
+    if (aiCatalogCachePromise) return aiCatalogCachePromise;
+
+    const revision = aiCatalogCacheRevision;
+    const loadPromise = (async () => {
+      const result = await query(`
         SELECT
             COALESCE((
                 SELECT jsonb_agg(jsonb_build_object(
@@ -423,12 +451,24 @@ async function fetchActiveAiCatalog() {
                   AND LOWER(BTRIM(u.email)) NOT IN ('admin@chakanaink.com', 'tatuador@chakanaink.com')
             ), '[]'::jsonb) AS artistas
     `);
-    const catalog = result.rows[0];
-    return {
+      const catalog = result.rows[0];
+      const loadedCatalog = {
         styles: catalog?.estilos || [],
-        portfolio: catalog?.portafolio || [],
+        portfolio: (catalog?.portafolio || []).map((piece) => ({
+            ...piece,
+            _embeddingVector: parseVector(piece.embedding_vectorial)
+        })),
         artists: catalog?.artistas || []
-    };
+      };
+      if (revision === aiCatalogCacheRevision) aiCatalogCache = loadedCatalog;
+      return loadedCatalog;
+    })();
+    aiCatalogCachePromise = loadPromise;
+    try {
+        return await loadPromise;
+    } finally {
+        if (aiCatalogCachePromise === loadPromise) aiCatalogCachePromise = null;
+    }
 }
 
 function extractJson(text) {
@@ -466,7 +506,7 @@ function fallbackCatalogMatch(catalog, zona, descripcion, imageVector = null) {
         }
         if (imageVector) {
             try {
-                const vector = parseVector(piece.embedding_vectorial);
+                const vector = piece._embeddingVector || parseVector(piece.embedding_vectorial);
                 if (vector.length === imageVector.length) score += calculateCosineSimilarity(imageVector, vector) * 8;
             } catch { /* no usable stored vector */ }
         }
@@ -520,7 +560,7 @@ async function selectRecommendationWithGemini({ catalog, zona, descripcion, tama
         model: GEMINI_MODEL,
         generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
     });
-    const candidates = catalog.portfolio.map(({ embedding_vectorial, ...piece }) => piece);
+    const candidates = catalog.portfolio.map(({ embedding_vectorial, _embeddingVector, ...piece }) => piece);
     const prompt = `Eres asesor experto de Chakana Ink. Elige una obra EXISTENTE de la lista y devuelve solo JSON válido.
 Zona anatómica elegida: ${zona || 'no especificada'}
 Descripción exacta del cliente: ${descripcion || 'sin descripción'}
@@ -735,5 +775,8 @@ export default {
     generateGeminiAdvisory,
     generateGeminiTechnicalReview,
     buildJustificationReview,
-    recommendStylesAndArtists
+    recommendStylesAndArtists,
+    warmAiCatalogCache,
+    warmAiEmbeddingModel,
+    invalidateAiCatalogCache
 };

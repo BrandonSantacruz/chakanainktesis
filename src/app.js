@@ -45,6 +45,8 @@ app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
+app.get('/api/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+
 // Montaje de rutas de IA en /api/ai
 app.use('/api/ai', aiRoutes);
 // Alias para clientes que consumen las rutas de gestión sin versión en el prefijo.
