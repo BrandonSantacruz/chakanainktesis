@@ -14,7 +14,7 @@ export const Hero = ({ onGoToQuote, onGoToTracking, onGoToPortfolio, portfolio =
 
   return (
     <section className="relative overflow-hidden bg-[#09090B] pb-8 pt-12 sm:pt-16 lg:pt-20">
-      <div className="pointer-events-none absolute left-1/2 top-0 h-80 w-[min(80vw,56rem)] -translate-x-1/2 rounded-full bg-[#D4AF37]/[0.06] blur-[120px]" />
+      <div className="chakana-ambient pointer-events-none absolute inset-0" />
       <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-8 px-4 text-center sm:px-6 md:flex-row md:gap-12 md:text-left lg:gap-16">
         <div className="group relative shrink-0">
           <div className="absolute inset-3 rounded-full bg-[#D4AF37]/15 blur-3xl transition-all duration-700 group-hover:inset-0 group-hover:bg-[#D4AF37]/25" />
@@ -53,7 +53,7 @@ export const Hero = ({ onGoToQuote, onGoToTracking, onGoToPortfolio, portfolio =
         </div>
       </div>
 
-      <div className="relative mx-auto mt-12 grid max-w-[1440px] grid-cols-2 gap-1.5 px-1.5 sm:mt-16 sm:grid-cols-4 sm:gap-3 sm:px-6 lg:px-8">
+      <div className="relative mt-12 grid w-full grid-cols-2 gap-px bg-[#D4AF37]/20 sm:mt-16 sm:grid-cols-4">
         {works.map((work, index) => (
           <figure key={work.id || work.imagen_url || index} className="group relative overflow-hidden bg-[#111113]">
             <img

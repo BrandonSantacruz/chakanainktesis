@@ -18,9 +18,7 @@ import { api } from './services/api.js';
 import { INITIAL_STYLES, INITIAL_ARTISTS, INITIAL_PORTFOLIO } from './data/initialData.js';
 
 export function App() {
-  const [introVisible, setIntroVisible] = useState(() => {
-    try { return sessionStorage.getItem('chakana_intro_seen') !== 'true'; } catch { return true; }
-  });
+  const [introVisible, setIntroVisible] = useState(true);
   const [staffSession, setStaffSession] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem('chakana.staffSession') || 'null'); } catch { return null; }
   });

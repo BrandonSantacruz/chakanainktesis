@@ -48,7 +48,7 @@ export const Navbar = ({ activeView, setActiveView, onOpenTracking, onOpenStudio
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-dark-950/90 border-b border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-20 flex items-center justify-between gap-4">
         <button onClick={() => handleNavClick('inicio')} className="flex items-center gap-3 shrink-0 text-left group" aria-label="Ir al inicio de Chakana Ink">
-          <img src="/img/logot.jpeg" alt="Logotipo de Chakana Ink" className="w-10 h-10 rounded-lg object-cover border border-gold-500/40 shadow-lg shadow-gold-500/20 group-hover:scale-105 transition-transform" />
+          <img src="/img/logot.jpeg" alt="Logotipo de Chakana Ink" className="w-10 h-10 rounded-lg object-cover border border-gold-500/40 shadow-lg shadow-gold-500/20 transition-transform duration-700 group-hover:scale-105 group-hover:rotate-[5deg] group-hover:drop-shadow-[0_0_10px_rgba(212,175,55,0.45)]" />
           <span>
             <span className="block font-cinzel text-lg lg:text-xl font-bold tracking-wider text-white group-hover:text-gold-400 transition-colors">CHAKANA <span className="text-gold-500">INK</span></span>
             <span className="block text-[10px] text-zinc-400 tracking-widest uppercase">Estudio de tatuajes</span>

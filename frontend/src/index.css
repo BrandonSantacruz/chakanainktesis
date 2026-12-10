@@ -49,6 +49,56 @@
   animation: chakana-breathe 7s ease-in-out infinite;
 }
 
+@keyframes chakana-halo-rotate {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes chakana-halo-counter-rotate {
+  to { transform: rotate(-360deg); }
+}
+
+.chakana-halo::before,
+.chakana-halo::after {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.chakana-halo::before {
+  border-left-color: transparent;
+  border-right-color: rgba(245, 158, 11, 0.72);
+  animation: chakana-halo-rotate 28s linear infinite;
+}
+
+.chakana-halo::after {
+  inset: 8%;
+  border-style: dashed;
+  border-color: rgba(212, 175, 55, 0.22);
+  animation: chakana-halo-counter-rotate 42s linear infinite;
+}
+
+.chakana-prompt {
+  animation: chakana-prompt-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes chakana-prompt-pulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; text-shadow: 0 0 16px rgba(212, 175, 55, 0.48); }
+}
+
+.chakana-ambient {
+  background: radial-gradient(ellipse at 50% 35%, rgba(212, 175, 55, 0.085), transparent 55%);
+  animation: chakana-light-drift 16s ease-in-out infinite alternate;
+}
+
+@keyframes chakana-light-drift {
+  from { opacity: 0.55; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1.08); }
+}
+
 .chakana-hover {
   transition: transform 600ms ease, filter 600ms ease;
 }
@@ -59,7 +109,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chakana-slow-breathe { animation: none; }
+  .chakana-slow-breathe, .chakana-halo::before, .chakana-halo::after, .chakana-prompt, .chakana-ambient { animation: none; }
   .chakana-hover { transition: none; }
 }
 
