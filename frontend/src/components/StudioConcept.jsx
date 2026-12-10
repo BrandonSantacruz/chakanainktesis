@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import { ScrollReveal } from './ScrollReveal.jsx';
 
 const galleryFallback = [
   { titulo: 'Composición de autor', imagen_url: '/img/antebrazoexterno2.jpeg', estilo_nombre: 'Blackwork' },
@@ -29,11 +30,11 @@ export const StudioConcept = ({ onGoToQuote, portfolio = [], onSelectForQuote })
 
         <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
           {works.map((work, index) => (
+            <ScrollReveal as="div" key={work.id || work.imagen_url || index} delay={index * 100} className={index === 1 ? 'sm:translate-y-8' : ''}>
             <button
               type="button"
-              key={work.id || work.imagen_url || index}
               onClick={() => onSelectForQuote?.(work)}
-              className={`group relative overflow-hidden border border-white/10 text-left transition-colors hover:border-[#D4AF37]/70 ${index === 1 ? 'sm:translate-y-8' : ''}`}
+              className="group relative h-full w-full overflow-hidden border border-white/10 text-left transition-all duration-500 hover:border-[#D4AF37]/70 hover:shadow-[0_0_24px_rgba(212,175,55,0.12)]"
               aria-label={`Inspirarme en ${work.titulo || 'este diseño'}`}
             >
               <img
@@ -55,6 +56,7 @@ export const StudioConcept = ({ onGoToQuote, portfolio = [], onSelectForQuote })
                 </span>
               </span>
             </button>
+            </ScrollReveal>
           ))}
         </div>
 

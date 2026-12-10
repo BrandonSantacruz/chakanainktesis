@@ -23,6 +23,7 @@ import { getArtistAvatar, handleImageFallback, normalizeImagePath } from '../uti
 import { ApiErrorBanner } from './ApiErrorBanner.jsx';
 import { InventoryPanel } from './InventoryPanel.jsx';
 import { AvailabilityEditor } from './AvailabilityEditor.jsx';
+import { DatePickerInput } from './DatePickerInput.jsx';
 
 export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitchToPublic }) => {
   const [activeTab, setActiveTab] = useState('requests');
@@ -628,7 +629,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-lg w-full bg-dark-900 border border-gold-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative"
+            className="max-w-lg w-full max-h-[90dvh] overflow-y-auto bg-dark-900 border border-gold-500/40 rounded-3xl p-5 sm:p-8 shadow-2xl relative"
           >
             <h3 className="text-2xl font-cinzel font-bold text-white mb-2">
               AGENDAR CITA EN ATELIER
@@ -640,7 +641,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
             <form onSubmit={handleScheduleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-zinc-300 uppercase mb-1">Fecha y Hora de la Sesión</label>
-                <input
+                <DatePickerInput
                   type="datetime-local"
                   required
                   value={appointmentForm.fecha_hora}

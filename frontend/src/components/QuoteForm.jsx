@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api.js';
 import { TrackingModal } from './TrackingModal.jsx';
+import { DatePickerInput } from './DatePickerInput.jsx';
 
 // ─── Validación Estricta de Campos ───────────────────────────────────────────
 const NOMBRE_STRICT_REGEX = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]{3,50}$/;
@@ -567,7 +568,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">Fecha estimada deseada</label>
-                <input
+                <DatePickerInput
                   type="date"
                   min={new Date().toISOString().slice(0, 10)}
                   value={formData.estimated_date || ''}

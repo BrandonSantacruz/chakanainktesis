@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sparkles, Search, Menu, X, LockKeyhole } from 'lucide-react';
 
 export const Navbar = ({ activeView, setActiveView, onOpenTracking, onOpenStudio }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(() => window.scrollY > 12);
+
+  useEffect(() => {
+    const updateScroll = () => setScrolled(window.scrollY > 12);
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    return () => window.removeEventListener('scroll', updateScroll);
+  }, []);
   const navItems = [
     { id: 'inicio', label: 'Inicio' },
     { id: 'portafolio', label: 'Portafolio' },
@@ -45,7 +52,7 @@ export const Navbar = ({ activeView, setActiveView, onOpenTracking, onOpenStudio
   ));
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-dark-950/90 border-b border-white/10">
+    <header className={`sticky top-0 z-40 w-full border-b backdrop-blur-md transition-all duration-300 ${scrolled ? 'bg-dark-950/95 border-white/10 shadow-lg shadow-black/20' : 'bg-dark-950/70 border-transparent'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-20 flex items-center justify-between gap-4">
         <button onClick={() => handleNavClick('inicio')} className="flex items-center gap-3 shrink-0 text-left group" aria-label="Ir al inicio de Chakana Ink">
           <img src="/img/logot.jpeg" alt="Logotipo de Chakana Ink" className="w-10 h-10 rounded-lg object-cover border border-gold-500/40 shadow-lg shadow-gold-500/20 transition-transform duration-700 group-hover:scale-105 group-hover:rotate-[5deg] group-hover:drop-shadow-[0_0_10px_rgba(212,175,55,0.45)]" />

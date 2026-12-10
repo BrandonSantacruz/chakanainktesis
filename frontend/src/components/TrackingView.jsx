@@ -12,6 +12,7 @@ import {
   ArrowRight,
   MessageCircle,
   Tag
+  , Copy, Check
 } from 'lucide-react';
 import { api } from '../services/api.js';
 
@@ -22,6 +23,7 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
   const [searched, setSearched] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
   const [approving, setApproving] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
 
   // Si se pasa un código inicial (por ejemplo desde el modal de confirmación), buscar automáticamente
   useEffect(() => {
@@ -84,6 +86,25 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
     } finally {
       setApproving(false);
     }
+  };
+
+  const copyTrackingCode = async () => {
+    const value = trackingData?.codigo_seguimiento;
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const temporaryInput = document.createElement('textarea');
+      temporaryInput.value = value;
+      temporaryInput.style.position = 'fixed';
+      temporaryInput.style.opacity = '0';
+      document.body.appendChild(temporaryInput);
+      temporaryInput.select();
+      document.execCommand('copy');
+      temporaryInput.remove();
+    }
+    setCodeCopied(true);
+    window.setTimeout(() => setCodeCopied(false), 2000);
   };
 
   return (
@@ -187,10 +208,14 @@ export const TrackingView = ({ initialCode = '', onGoToQuote }) => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
                 <div>
                   <span className="text-[10px] text-zinc-500 uppercase tracking-widest font-mono">Código Verificado</span>
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-3xl font-mono font-extrabold text-gold-400 tracking-wider">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <h3 className="break-all text-2xl font-mono font-extrabold text-gold-400 tracking-wider sm:text-3xl">
                       {trackingData.codigo_seguimiento}
                     </h3>
+                    <button type="button" onClick={copyTrackingCode} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-gold-500/50 px-2.5 text-[10px] font-semibold text-gold-400 transition-colors hover:bg-gold-500 hover:text-black" aria-label="Copiar código de seguimiento">
+                      {codeCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {codeCopied ? 'Copiado' : 'Copiar código'}
+                    </button>
                     <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
                       trackingData.estado_solicitud === 'CITADO'
                         ? 'bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/50'

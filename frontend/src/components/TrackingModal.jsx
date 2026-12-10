@@ -6,10 +6,22 @@ export const TrackingModal = ({ isOpen, onClose, trackingData, onGoToTracking })
 
   if (!isOpen || !trackingData) return null;
 
-  const code = trackingData.codigo_seguimiento || 'CHK-8592';
+  const code = trackingData.codigo_seguimiento || '';
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(code);
+  const handleCopy = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      const temporaryInput = document.createElement('textarea');
+      temporaryInput.value = code;
+      temporaryInput.style.position = 'fixed';
+      temporaryInput.style.opacity = '0';
+      document.body.appendChild(temporaryInput);
+      temporaryInput.select();
+      document.execCommand('copy');
+      temporaryInput.remove();
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
@@ -18,7 +30,7 @@ export const TrackingModal = ({ isOpen, onClose, trackingData, onGoToTracking })
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="max-w-lg w-full bg-dark-900 border border-gold-500/40 rounded-3xl p-6 sm:p-8 shadow-2xl relative glow-gold"
+        className="max-w-lg w-full max-h-[90dvh] overflow-y-auto bg-dark-900 border border-gold-500/40 rounded-3xl p-5 sm:p-8 shadow-2xl relative glow-gold"
       >
         {/* BOTÓN CERRAR */}
         <button
@@ -54,16 +66,17 @@ export const TrackingModal = ({ isOpen, onClose, trackingData, onGoToTracking })
 
         {/* CAJA DEL CÓDIGO DESTACADO */}
         <div className="my-6 p-4 rounded-2xl bg-dark-950 border-2 border-gold-500/60 flex items-center justify-between gap-3 shadow-inner">
-          <div className="pl-3">
+          <div className="min-w-0 flex-1 pl-1 sm:pl-3">
             <span className="block text-[10px] text-zinc-500 uppercase tracking-widest font-mono">Código Alfanumérico</span>
-            <span className="text-3xl sm:text-4xl font-mono font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-gold-300 via-amber-400 to-gold-500 tracking-wider">
+            <span className="block break-all text-3xl sm:text-4xl font-mono font-extrabold text-gold-400 tracking-wider">
               {code}
             </span>
           </div>
 
           <button
             onClick={handleCopy}
-            className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-all ${
+            disabled={!code}
+            className={`shrink-0 px-3 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-all sm:px-4 ${
               copied
                 ? 'bg-emerald-500 text-black shadow-md shadow-emerald-500/30'
                 : 'bg-gold-500 text-black hover:bg-gold-400 active:scale-95'

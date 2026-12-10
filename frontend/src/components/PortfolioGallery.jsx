@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Sparkles, User, ArrowUpRight, Eye } from 'lucide-react';
+import { ScrollReveal } from './ScrollReveal.jsx';
 
 export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], onSelectForQuote, isLoading = false, isStandaloneView = false }) => {
   const [selectedStyle, setSelectedStyle] = useState('ALL');
@@ -57,9 +58,9 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
             >
               Todos los Estilos
             </button>
-            {styles.map((st) => (
+            {styles.map((st, index) => (
+              <ScrollReveal as="div" key={st.id} delay={(index % 6) * 60}>
               <button
-                key={st.id}
                 onClick={() => setSelectedStyle(st.nombre_estilo)}
                 className={`min-h-[44px] px-4 py-3 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
                   selectedStyle === st.nombre_estilo
@@ -69,6 +70,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
               >
                 {st.nombre_estilo}
               </button>
+              </ScrollReveal>
             ))}
           </div>
 
@@ -121,9 +123,11 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
             {filteredItems.map((item) => (
-              <div
+              <ScrollReveal
+                as="article"
                 key={item.id}
-                className="group relative overflow-hidden border border-white/10 bg-[#111113] transition-colors duration-300 hover:border-[#D4AF37]/70"
+                delay={(filteredItems.indexOf(item) % 8) * 55}
+                className="group relative overflow-hidden border border-white/10 bg-[#111113] transition-all duration-500 hover:border-[#D4AF37]/70 hover:shadow-[0_0_24px_rgba(212,175,55,0.12)]"
               >
                 {/* IMAGEN PRINCIPAL */}
                 <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#111113]">
@@ -173,7 +177,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
                     </button>
                   </div>
                 </div>
-              </div>
+              </ScrollReveal>
             ))}
           </div>
         )}
@@ -188,7 +192,7 @@ export const PortfolioGallery = ({ portfolio = [], styles = [], artists = [], on
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="max-w-3xl w-full bg-dark-900 rounded-2xl overflow-hidden border border-white/20 shadow-2xl"
+            className="max-w-3xl w-full max-h-[90dvh] overflow-y-auto bg-dark-900 rounded-2xl border border-white/20 shadow-2xl"
           >
             <div className="relative aspect-[4/5] max-h-[70vh] bg-black">
               <img
