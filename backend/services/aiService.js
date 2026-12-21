@@ -21,7 +21,7 @@ export async function generateWithFallback(content, generationConfig = {}, timeo
     const models = hasImage ? [...new Set(['gemini-3-flash-preview', ...GEMINI_MODELS])] : GEMINI_MODELS;
     for (const name of models) {
         for (let attempt = 0; attempt < 2; attempt += 1) {
-            const remaining = Math.min(name === 'gemini-3-flash-preview' ? (hasImage ? 11000 : 5500) : 2000, deadline - Date.now());
+            const remaining = Math.min(name === 'gemini-3-flash-preview' ? (hasImage ? 18000 : 5500) : 2000, deadline - Date.now());
             if (remaining <= 0) throw lastError || new Error('Tiempo de espera de Gemini agotado.');
             try {
                 const model = client.getGenerativeModel({ model: name, generationConfig });
@@ -543,7 +543,9 @@ async function selectRecommendationWithGemini({ catalog, zona, descripcion, tama
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return null;
 
-    const candidates = catalog.portfolio.map(({ embedding_vectorial, _embeddingVector, ...piece }) => piece);
+    const candidates = catalog.portfolio.map(({ portafolio_id, titulo, descripcion, zona_cuerpo, nombre_estilo, tatuador_nombre }) => ({
+        id: portafolio_id, titulo, descripcion, zona_cuerpo, nombre_estilo, tatuador_nombre
+    }));
     const prompt = `Eres asesor experto de Chakana Ink. Elige una obra EXISTENTE de la lista y devuelve solo JSON válido.
 Zona anatómica elegida: ${zona || 'no especificada'}
 Descripción exacta del cliente: ${descripcion || 'sin descripción'}
@@ -551,7 +553,7 @@ Tamaño solicitado: ${tamano || 'sin especificar'}
 ${preferredPiece ? `Referencia inicial del catálogo: ${JSON.stringify({ id: preferredPiece.portafolio_id, titulo: preferredPiece.titulo, estilo: preferredPiece.nombre_estilo, artista: preferredPiece.tatuador_nombre })}` : ''}
 Obras disponibles: ${JSON.stringify(candidates)}
 Artistas activos: ${JSON.stringify(catalog.artists)}
-Estilos activos: ${JSON.stringify(catalog.styles)}
+Estilos activos: ${JSON.stringify(catalog.styles.map(({ id, nombre_estilo }) => ({ id, nombre_estilo })))}
 Selecciona la mejor obra disponible, con su artista y estilo. Prioriza la especialidad real del artista frente a una elección genérica: Josué Ink para Fine Line, Realismo y solicitudes de color; Stev Black para Blackwork y Neotradicional. Si el texto describe una de esas técnicas, la obra elegida debe corresponder y recomienda al artista asociado en el catálogo. No elijas siempre al mismo artista. Escribe una recomendación natural, entusiasta y conversacional de 3 a 4 líneas, hablándole directamente al cliente de tú. Usa el tamaño, la zona y el texto exacto indicados.
 Si el texto menciona trazos, grosor de línea, sombras, curación, contraste o cómo se verá en esa zona, respóndele directamente sobre ese detalle técnico y su adaptación a la zona; explica por qué el artista elegido destaca en esa técnica.
 ${imageBase64 ? 'Empieza naturalmente con "¡Excelente referencia!" e inspecciona la imagen enviada: describe con precisión los motivos visibles, peso de línea, técnica de sombreado, contraste y composición; conecta lo observado con la obra, estilo y artista elegidos. No inventes detalles.' : ''}
@@ -566,7 +568,7 @@ JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\
             { text: prompt }
         ]
         : prompt;
-    const { result, model } = await generateWithFallback(content, { responseMimeType: 'application/json', temperature: 0.2 }, imageBase64 ? 14000 : 10000);
+    const { result, model } = await generateWithFallback(content, { responseMimeType: 'application/json', temperature: 0.2 }, imageBase64 ? 22000 : 10000);
     return { ...extractJson(result.response.text()), model };
 }
 
