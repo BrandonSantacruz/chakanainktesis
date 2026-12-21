@@ -77,6 +77,7 @@ export const ArtistDashboard = ({ artists, token, user, onLogout }) => {
       );
     } catch (err) {
       setErrorMessage(err.message || 'No se pudo guardar la cotización.');
+      throw err;
     }
   };
 

@@ -14,10 +14,11 @@ const networks = [
 
 export function FloatingWhatsApp() {
   const [open, setOpen] = useState(null);
+  const [pinned, setPinned] = useState(null);
   const dockRef = useRef(null);
   useEffect(() => {
     const dismiss = (event) => {
-      if (event.type === 'keydown' ? event.key === 'Escape' : !dockRef.current?.contains(event.target)) setOpen(null);
+      if (event.type === 'keydown' ? event.key === 'Escape' : !dockRef.current?.contains(event.target)) { setOpen(null); setPinned(null); }
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', dismiss);
@@ -30,8 +31,8 @@ export function FloatingWhatsApp() {
   return (
     <div ref={dockRef} className="fixed bottom-24 right-4 z-40 flex flex-col items-center gap-3 sm:bottom-24 sm:right-6">
       {networks.map((network) => (
-        <div key={network.id} className="relative" onPointerEnter={(event) => { if (event.pointerType === 'mouse') setOpen(network.id); }} onPointerLeave={(event) => { if (event.pointerType === 'mouse') setOpen((current) => current === network.id ? null : current); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(null); }}>
-          <button type="button" aria-label={network.name} aria-expanded={open === network.id} onClick={() => setOpen((current) => current === network.id ? null : network.id)} className="flex h-11 w-11 items-center justify-center rounded-full border border-[#D4AF37]/35 bg-[#111113] text-[#D4AF37] shadow-lg shadow-black/30 transition-colors hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#09090B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+        <div key={network.id} className="relative" onPointerEnter={(event) => { if (event.pointerType === 'mouse') setOpen(network.id); }} onPointerLeave={(event) => { if (event.pointerType === 'mouse' && pinned !== network.id) setOpen((current) => current === network.id ? null : current); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(null); setPinned(null); } }}>
+          <button type="button" aria-label={network.name} aria-expanded={open === network.id} onClick={() => { const next = pinned === network.id ? null : network.id; setPinned(next); setOpen(next); }} className="flex h-11 w-11 items-center justify-center rounded-full border border-[#D4AF37]/35 bg-[#111113] text-[#D4AF37] shadow-lg shadow-black/30 transition-colors hover:border-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#09090B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
             <SocialIcon type={network.id} className="h-5 w-5" />
           </button>
           {open === network.id && (

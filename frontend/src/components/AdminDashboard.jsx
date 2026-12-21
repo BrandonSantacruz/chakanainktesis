@@ -37,6 +37,8 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
 
   // Modales
   const [quoteModalRequest, setQuoteModalRequest] = useState(null);
+  const [scheduleError, setScheduleError] = useState('');
+  const [scheduling, setScheduling] = useState(false);
   const [scheduleModalRequest, setScheduleModalRequest] = useState(null);
   const [newWorkModalOpen, setNewWorkModalOpen] = useState(false);
   const [newUserModalOpen, setNewUserModalOpen] = useState(false);
@@ -108,7 +110,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
       const targetReq = requests.find((r) => r.id === quoteData.solicitud_id);
       const savedQuote = await api.submitQuote({
         ...quoteData,
-        tatuador_id: targetReq?.tatuador_sugerido_id || artists[0].id,
+        tatuador_id: targetReq?.tatuador_sugerido_id || artists[0]?.id,
       }, token, 'ADMIN');
 
       setRequests((prev) =>
@@ -120,18 +122,27 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
       );
     } catch (err) {
       setErrorMessage(err.message || 'No se pudo guardar la cotización.');
+      throw err;
     }
   };
 
   // Agendar cita
   const handleScheduleSubmit = async (e) => {
     e.preventDefault();
-    if (!scheduleModalRequest) return;
+    if (!scheduleModalRequest || scheduling) return;
+    const date = new Date(appointmentForm.fecha_hora);
+    const duration = Number(appointmentForm.duracion_estimada_minutos);
+    if (!Number.isFinite(date.getTime()) || date <= new Date() || !Number.isInteger(duration) || duration <= 0) {
+      setScheduleError('Selecciona una fecha futura y una duración entera mayor que cero.');
+      return;
+    }
+    setScheduleError('');
+    setScheduling(true);
 
     try {
       await api.scheduleAppointment({
         cotizacion_id: scheduleModalRequest.cotizacion_id,
-        tatuador_id: scheduleModalRequest.tatuador_sugerido_id || artists[0].id,
+        tatuador_id: scheduleModalRequest.tatuador_sugerido_id || artists[0]?.id,
         fecha_hora: appointmentForm.fecha_hora,
         duracion_estimada_minutos: parseInt(appointmentForm.duracion_estimada_minutos, 10),
         notas_cita: appointmentForm.notas_cita,
@@ -145,7 +156,9 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
       setScheduleModalRequest(null);
       alert('¡Cita agendada exitosamente!');
     } catch (err) {
-      setErrorMessage(err.message || 'No se pudo agendar la cita.');
+      setScheduleError(err.message || 'No se pudo agendar la cita.');
+    } finally {
+      setScheduling(false);
     }
   };
 
@@ -481,11 +494,12 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
               </div>
 
               <button
-                onClick={() => alert('Modal para registrar nuevo artista abierto')}
+                disabled
+                title="Los artistas se registran mediante la base de datos o los datos iniciales."
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-gold-500 text-black hover:bg-gold-400 flex items-center gap-1.5 shadow-md"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Nuevo Tatuador</span>
+                <span>Registro de artistas mediante base de datos</span>
               </button>
             </div>
 
@@ -639,6 +653,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
             </p>
 
             <form onSubmit={handleScheduleSubmit} className="space-y-4">
+              {scheduleError && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">{scheduleError}</p>}
               <div>
                 <label className="block text-xs font-bold text-zinc-300 uppercase mb-1">Fecha y Hora de la Sesión</label>
                 <DatePickerInput
@@ -654,6 +669,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
                 <label className="block text-xs font-bold text-zinc-300 uppercase mb-1">Duración Estimada (minutos)</label>
                 <input
                   type="number"
+                  min="1"
                   step="30"
                   required
                   value={appointmentForm.duracion_estimada_minutos}
@@ -683,6 +699,7 @@ export const AdminDashboard = ({ styles, artists, token, user, onLogout, onSwitc
 
                 <button
                   type="submit"
+                  disabled={scheduling}
                   className="px-6 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/30"
                 >
                   Confirmar y Agendar

@@ -143,6 +143,7 @@ export function App() {
             <StudioConcept
               portfolio={portfolio}
               onGoToQuote={handleGoToQuote}
+              onGoToPortfolio={() => { setActiveView('portafolio'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
               onSelectForQuote={handleSelectPortfolioForQuote}
             />
 

@@ -102,8 +102,18 @@ function validarContacto(val) {
   if (!v) return 'Por favor ingresa tu número de WhatsApp o correo electrónico.';
   const digits = v.replace(/\D/g, '');
   if (EMAIL_REGEX.test(v)) return null;
-  if (digits.length >= 9) return null;
+  if (/^\+?[\d\s()-]+$/.test(v) && digits.length >= 9 && digits.length <= 15) return null;
   return 'Ingresa un número de WhatsApp válido (mínimo 9 dígitos) o un correo electrónico válido.';
+}
+
+function validSize(value) {
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(?:[x×]\s*(\d+(?:[.,]\d+)?)\s*)?(?:cm)?\s*$/i.exec(value || '');
+  return Boolean(match && Number(match[1].replace(',', '.')) > 0 && (!match[2] || Number(match[2].replace(',', '.')) > 0));
+}
+
+function localToday() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 // ─── Componente QuoteForm ─────────────────────────────────────────────────────
@@ -137,6 +147,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
     nombre_cliente: null,
     contacto_cliente: null,
   });
+  const [detailErrors, setDetailErrors] = useState({});
 
   const [imagePreview, setImagePreview] = useState(savedForm?.imageBase64 || savedForm?.imagePreview || null);
   const [imageBase64, setImageBase64]   = useState(savedForm?.imageBase64 || null);
@@ -218,6 +229,13 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   const handleImageFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      e.target.value = '';
+      setDetailErrors((current) => ({ ...current, image: 'La imagen no puede superar 10 MB. Selecciona un archivo más pequeño.' }));
+      return;
+    }
+    setDetailErrors((current) => ({ ...current, image: '' }));
 
     if (!file.type.startsWith('image/')) {
       showErrorBanner('Por favor selecciona un archivo de imagen válido (JPG, PNG, WebP).');
@@ -339,6 +357,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   // ── Envío del Formulario con Validación Estricta ────────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting || isProcessingImage) return;
     setErrorMessage(null);
 
     const errNombre   = validarNombre(formData.nombre_cliente);
@@ -349,6 +368,12 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
       showErrorBanner('Por favor corrige los campos marcados en rojo antes de enviar tu solicitud.');
       return;
     }
+    const details = {
+      size: validSize(formData.tamano_cm) ? '' : 'Ingresa un tamaño positivo en centímetros, por ejemplo 12x8 cm.',
+      date: formData.estimated_date && formData.estimated_date < localToday() ? 'La fecha estimada no puede ser anterior a hoy.' : '',
+    };
+    setDetailErrors(details);
+    if (details.size || details.date) return;
 
     setIsSubmitting(true);
     try {
@@ -634,16 +659,18 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   onChange={(e) => setFormData({ ...formData, tamano_cm: e.target.value })}
                   className={inputOk}
                 />
+                {detailErrors.size && <p role="alert" className="mt-1 text-xs text-red-300">{detailErrors.size}</p>}
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">Fecha estimada deseada</label>
                 <DatePickerInput
                   type="date"
-                  min={new Date().toISOString().slice(0, 10)}
+                  min={localToday()}
                   value={formData.estimated_date || ''}
                   onChange={(e) => setFormData((prev) => ({ ...prev, estimated_date: e.target.value }))}
                   className={inputOk}
                 />
+                {detailErrors.date && <p role="alert" className="mt-1 text-xs text-red-300">{detailErrors.date}</p>}
               </div>
               </div>
             </div>
@@ -711,6 +738,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                 Foto de Referencia o Boceto
                 <span className="ml-1 text-zinc-500 font-normal normal-case">(Opcional)</span>
               </label>
+              {detailErrors.image && <p role="alert" className="mb-2 text-xs text-red-300">{detailErrors.image}</p>}
 
               {imagePreview ? (
                 <div className="rounded-2xl border border-gold-500/40 bg-dark-950 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

@@ -9,7 +9,7 @@ const galleryFallback = [
   { titulo: 'Trazo esencial', imagen_url: '/img/muslo-pierna1.jpeg', estilo_nombre: 'Fine Line' },
 ];
 
-export const StudioConcept = ({ onGoToQuote, portfolio = [], onSelectForQuote }) => {
+export const StudioConcept = ({ onGoToQuote, onGoToPortfolio, portfolio = [], onSelectForQuote }) => {
   const entries = (Array.isArray(portfolio) ? portfolio : []).slice(4, 8);
   const works = entries.length ? entries : galleryFallback;
 
@@ -23,9 +23,9 @@ export const StudioConcept = ({ onGoToQuote, portfolio = [], onSelectForQuote })
               Tinta, forma y piel
             </h2>
           </div>
-          <a href="#portafolio" className="hidden items-center gap-1.5 pb-1 text-xs uppercase tracking-wider text-zinc-400 transition-colors hover:text-[#D4AF37] sm:inline-flex">
+          <button type="button" onClick={onGoToPortfolio} className="hidden items-center gap-1.5 pb-1 text-xs uppercase tracking-wider text-zinc-400 transition-colors hover:text-[#D4AF37] sm:inline-flex">
             Toda la galería <ArrowUpRight className="h-4 w-4" />
-          </a>
+          </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">

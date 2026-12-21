@@ -10,11 +10,18 @@ export const QuoteModal = ({ isOpen, onClose, request, onSubmitQuote }) => {
       'Se recomienda aguja calibre 3RL para líneas principales y dilución de sombra en tres tonos de gris. Tiempo estimado por sesión: 3 horas.'
   );
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   if (!isOpen || !request) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+    if (!Number.isFinite(Number(precioEstimado)) || Number(precioEstimado) < 1) {
+      setError('Ingresa un precio válido de al menos 1.');
+      return;
+    }
+    setError('');
     setLoading(true);
     try {
       await onSubmitQuote({
@@ -25,7 +32,7 @@ export const QuoteModal = ({ isOpen, onClose, request, onSubmitQuote }) => {
       });
       onClose();
     } catch (err) {
-      console.error(err);
+      setError(err.message || 'No se pudo guardar la cotización.');
     } finally {
       setLoading(false);
     }
@@ -97,6 +104,7 @@ export const QuoteModal = ({ isOpen, onClose, request, onSubmitQuote }) => {
 
         {/* FORMULARIO DE COTIZACIÓN */}
         <form onSubmit={handleSubmit} className="space-y-5">
+          {error && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300 mb-2">
@@ -106,6 +114,7 @@ export const QuoteModal = ({ isOpen, onClose, request, onSubmitQuote }) => {
                 <DollarSign className="w-5 h-5 text-gold-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="number"
+                  min="1"
                   step="0.01"
                   required
                   value={precioEstimado}

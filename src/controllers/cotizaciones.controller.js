@@ -11,11 +11,14 @@ export const CotizacionesController = {
 
             const tatuador_id = req.user.rol === 'TATUADOR' ? req.user.id : (req.body.tatuador_id || req.user.id);
 
-            if (!solicitud_id || precio_estimado === undefined) {
+            if (!solicitud_id || typeof precio_estimado === 'boolean' || precio_estimado === null || precio_estimado === '' || !Number.isFinite(Number(precio_estimado)) || Number(precio_estimado) < 1) {
                 return res.status(400).json({
                     success: false,
-                    message: 'solicitud_id y precio_estimado son obligatorios',
+                    message: 'La solicitud y un precio válido de al menos 1 son obligatorios.',
                 });
+            }
+            if (numero_sesiones != null && (!Number.isInteger(Number(numero_sesiones)) || Number(numero_sesiones) < 1)) {
+                return res.status(400).json({ success: false, message: 'El número de sesiones debe ser un entero positivo.' });
             }
 
             if (req.user.rol === 'TATUADOR' && !(await SolicitudModel.isAssignedToArtist(solicitud_id, req.user.id))) {
@@ -45,7 +48,7 @@ export const CotizacionesController = {
         try {
             const precio = Number(req.body.precio_estimado);
             const sesiones = Number(req.body.numero_sesiones ?? 1);
-            if (!Number.isFinite(precio) || precio < 0 || !Number.isInteger(sesiones) || sesiones < 1) {
+            if (req.body.precio_estimado == null || typeof req.body.precio_estimado === 'boolean' || req.body.precio_estimado === '' || !Number.isFinite(precio) || precio < 1 || !Number.isInteger(sesiones) || sesiones < 1) {
                 return res.status(400).json({ success: false, message: 'El precio y el número de sesiones no son válidos.' });
             }
             const updated = await CotizacionModel.update({

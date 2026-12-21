@@ -21,8 +21,13 @@ export const AgendaService = {
 
         // Verificar si la fecha es en el pasado
         const appointmentDate = new Date(fecha_hora);
-        if (appointmentDate < new Date()) {
+        if (!Number.isFinite(appointmentDate.getTime()) || appointmentDate <= new Date()) {
             const err = new Error('No es posible agendar una cita en una fecha u hora pasada');
+            err.statusCode = 400;
+            throw err;
+        }
+        if (!Number.isInteger(Number(duracion_estimada_minutos)) || Number(duracion_estimada_minutos) <= 0) {
+            const err = new Error('La duración debe ser un número entero positivo de minutos.');
             err.statusCode = 400;
             throw err;
         }
