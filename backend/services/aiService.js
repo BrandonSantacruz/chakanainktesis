@@ -17,9 +17,11 @@ export async function generateWithFallback(content, generationConfig = {}, timeo
     const client = new GoogleGenerativeAI(apiKey);
     const deadline = Date.now() + timeout;
     let lastError;
-    for (const name of GEMINI_MODELS) {
+    const hasImage = Array.isArray(content) && content.some((part) => part.inlineData);
+    const models = hasImage ? [...new Set(['gemini-3-flash-preview', ...GEMINI_MODELS])] : GEMINI_MODELS;
+    for (const name of models) {
         for (let attempt = 0; attempt < 2; attempt += 1) {
-            const remaining = Math.min(name === 'gemini-3-flash-preview' ? 5500 : 2000, deadline - Date.now());
+            const remaining = Math.min(name === 'gemini-3-flash-preview' ? (hasImage ? 11000 : 5500) : 2000, deadline - Date.now());
             if (remaining <= 0) throw lastError || new Error('Tiempo de espera de Gemini agotado.');
             try {
                 const model = client.getGenerativeModel({ model: name, generationConfig });
@@ -564,7 +566,7 @@ JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\
             { text: prompt }
         ]
         : prompt;
-    const { result, model } = await generateWithFallback(content, { responseMimeType: 'application/json', temperature: 0.2 }, 10000);
+    const { result, model } = await generateWithFallback(content, { responseMimeType: 'application/json', temperature: 0.2 }, imageBase64 ? 14000 : 10000);
     return { ...extractJson(result.response.text()), model };
 }
 
