@@ -4,6 +4,11 @@ import { query } from '../config/db.js';
 const HF_MODEL = 'sentence-transformers/clip-ViT-B-32';
 const HF_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_MODEL}`;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const AI_TIMEOUT_MS = 6000;
+
+function generateContentWithTimeout(model, content, timeout = AI_TIMEOUT_MS) {
+    return model.generateContent(content, { timeout, signal: AbortSignal.timeout(timeout) });
+}
 let aiCatalogCache = null;
 let aiCatalogCachePromise = null;
 let aiCatalogCacheRevision = 0;
@@ -239,7 +244,7 @@ Strict Rules:
 2. Relevance Check: If DescriptionText is completely unrelated to tattoos or art (e.g. cooking recipes, shoes, programming code, buying cars), set "isValid": false and explain in Spanish in "errorMessage" that only tattoo quotes are supported.
 3. Zone-only / Normal: If valid and matches SelectedZone, set "isValid": true, "hasContradiction": false, "errorMessage": "".`;
 
-        const result = await model.generateContent(prompt);
+        const result = await generateContentWithTimeout(model, prompt, 2000);
         const responseText = result.response.text();
         const parsed = JSON.parse(responseText);
 
@@ -258,7 +263,7 @@ Strict Rules:
 // 3. FASE 2: BÚSQUEDA MULTIMODAL (HUGGING FACE CLIP + PGVECTOR)
 // ==============================================================================
 
-export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64, imageBuffer }) {
+export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64, imageBuffer, timeout = AI_TIMEOUT_MS }) {
     const apiKey = process.env.HUGGINGFACE_API_KEY;
     if (!apiKey || apiKey === 'hf_your_free_huggingface_api_token') return null;
 
@@ -268,7 +273,7 @@ export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64,
             binaryData = Buffer.from(imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, ''), 'base64');
         }
         if (!binaryData && imageUrl) {
-            const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(8000) });
+            const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(timeout) });
             if (!imageResponse.ok) return null;
             binaryData = Buffer.from(await imageResponse.arrayBuffer());
         }
@@ -284,7 +289,7 @@ export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64,
                 'Content-Type': 'application/octet-stream'
             },
             body: binaryData,
-            signal: AbortSignal.timeout(12000)
+            signal: AbortSignal.timeout(timeout)
         });
         if (!response.ok) return null;
 
@@ -355,7 +360,7 @@ Tono profesional y artístico, máximo 3 líneas. No agregues saludos ni despedi
         const content = imageBase64
             ? [{ inlineData: { mimeType: imageBase64.match(/^data:(image\/[\w.+-]+);base64,/)?.[1] || 'image/jpeg', data: imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, '') } }, { text: prompt }]
             : prompt;
-        const result = await model.generateContent(content);
+        const result = await generateContentWithTimeout(model, content);
         const responseText = result.response.text()?.trim();
 
         if (responseText) {
@@ -583,7 +588,7 @@ JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\
             { text: prompt }
         ]
         : prompt;
-    const result = await model.generateContent(content);
+    const result = await generateContentWithTimeout(model, content, 3000);
     return extractJson(result.response.text());
 }
 
@@ -648,7 +653,7 @@ export async function recommendStylesAndArtists({
 
     let imageVector = null;
     if (activeImage) {
-        imageVector = await getEmbeddingFromHuggingFace({ imageBase64: activeImage });
+        imageVector = await getEmbeddingFromHuggingFace({ imageBase64: activeImage, timeout: 2500 });
     }
 
     const zonePortfolio = filterCatalogByZone(catalog.portfolio, activeZona);

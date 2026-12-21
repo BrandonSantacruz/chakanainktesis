@@ -148,6 +148,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
   const [isLoading,         setIsLoading]         = useState(false);
   const [isAnalyzingAI,     setIsAnalyzingAI]     = useState(false);
   const [aiProgressMessage, setAiProgressMessage] = useState('');
+  const [aiElapsed, setAiElapsed] = useState(0);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
   const [aiResult,          setAiResult]          = useState(null);
   const [suggestionApplied, setSuggestionApplied] = useState(false);
@@ -164,6 +165,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
   const errorTimeoutRef = useRef(null);
   const aiProgressTimeoutRef = useRef(null);
+  const aiElapsedIntervalRef = useRef(null);
 
   const showErrorBanner = (msg) => {
     setErrorMessage(msg);
@@ -251,6 +253,9 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
 
     setIsLoading(true);
     setIsAnalyzingAI(true);
+    setAiElapsed(0);
+    if (aiElapsedIntervalRef.current) clearInterval(aiElapsedIntervalRef.current);
+    aiElapsedIntervalRef.current = window.setInterval(() => setAiElapsed((seconds) => seconds + 1), 1000);
     setAiProgressMessage(imageBase64 ? 'Analizando estilo y paleta...' : 'Analizando tu idea y la zona elegida...');
     if (aiProgressTimeoutRef.current) clearTimeout(aiProgressTimeoutRef.current);
     aiProgressTimeoutRef.current = window.setTimeout(() => {
@@ -281,6 +286,8 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
       if (aiProgressTimeoutRef.current) clearTimeout(aiProgressTimeoutRef.current);
       aiProgressTimeoutRef.current = null;
       setAiProgressMessage('');
+      clearInterval(aiElapsedIntervalRef.current);
+      aiElapsedIntervalRef.current = null;
     }
   };
 
@@ -447,7 +454,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
             {Math.round((topObra?.similitud_score || aiResult?.top_3_estilos?.[0]?.afinidad_score || 0.92) * 100)}% de coincidencia
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="mb-4 space-y-3">
           <div className="min-w-0">
             <span className="text-[11px] uppercase tracking-widest text-gold-400 font-bold block">{topEstiloNombre}</span>
             <h4 className="text-lg sm:text-xl font-cinzel font-bold text-white mt-1">{topObra?.titulo || 'Pieza recomendada'}</h4>
@@ -515,7 +522,7 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                 <Sparkles className="w-6 h-6 animate-spin" style={{ animationDuration: '3s' }} />
               </div>
               <div className="min-w-0">
-                <h4 className="text-sm font-bold text-white">{aiProgressMessage || 'Preparando tu recomendación...'}</h4>
+                <h4 role="status" className="text-sm font-bold text-white">{aiProgressMessage || 'Preparando tu recomendación...'} <span className="text-gold-400">· {aiElapsed}s</span></h4>
                 <p className="text-xs text-zinc-400 mt-0.5 truncate">
                   Revisando tu idea y la zona elegida para encontrar opciones que conecten contigo.
                 </p>
@@ -590,11 +597,11 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
               <h3 className="text-sm font-bold text-gold-400 uppercase tracking-wider mb-4">2. Zona, Tamaño y Fecha Estimada</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="mb-2 flex flex-col gap-1">
                   <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
                     Zona del Cuerpo <span className="text-amber-500">*</span>
                   </label>
-                  <span className="text-[10px] text-gold-400 font-semibold">
+                  <span className="text-[10px] leading-relaxed text-zinc-400">
                     Cuéntanos tu idea para recibir una recomendación
                   </span>
                 </div>
@@ -682,17 +689,6 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   Descripción Conceptual de tu Idea <span className="text-zinc-500 font-normal">(Opcional)</span>
                 </label>
 
-                {/* Solicita una recomendación personalizada del estudio. */}
-                <button
-                  type="button"
-                  disabled={!formData.zona_cuerpo || isLoading || isAnalyzingAI || isProcessingImage}
-                  onClick={handleAnalyzeAI}
-                  className="min-h-[38px] text-xs font-bold px-3.5 py-1.5 rounded-lg bg-gold-500/15 hover:bg-gold-500/25 text-gold-400 border border-gold-500/40 hover:border-gold-500/60 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-                  title="Encuentra una pieza y un artista para la zona que elegiste"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-                  <span>{isLoading || isAnalyzingAI ? 'Buscando opciones…' : 'Obtener recomendación'}</span>
-                </button>
               </div>
 
               <textarea
@@ -738,15 +734,6 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <button
                       type="button"
-                      disabled={isLoading || isAnalyzingAI || isProcessingImage}
-                      onClick={handleAnalyzeAI}
-                      className="min-h-[44px] px-4 py-2.5 text-sm font-bold rounded-xl bg-gold-500 hover:bg-gold-400 text-black transition-colors flex items-center gap-2 shadow-md shadow-gold-500/20 cursor-pointer disabled:opacity-50"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>{isLoading || isAnalyzingAI ? 'Buscando opciones…' : 'Obtener recomendación'}</span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={removeImage}
                       className="min-h-[44px] min-w-[44px] p-2.5 rounded-xl bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white transition-colors flex items-center justify-center cursor-pointer"
                       title="Remover imagen"
@@ -779,6 +766,12 @@ export const QuoteForm = ({ prefilledData, styles, artists, onGoToTracking }) =>
                   />
                 </label>
               )}
+            </div>
+
+            <div className="order-1">
+              <button type="button" disabled={!formData.zona_cuerpo || isLoading || isAnalyzingAI || isProcessingImage} onClick={handleAnalyzeAI} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gold-500 px-5 py-2.5 text-sm font-bold text-black shadow-md shadow-gold-500/20 transition-colors hover:bg-gold-400 disabled:opacity-50">
+                <Sparkles className="h-4 w-4" />{isAnalyzingAI ? 'Preparando recomendación…' : 'Obtener recomendación'}
+              </button>
             </div>
 
             {aiRecommendationCard && <div ref={aiResultMobileRef} className="order-1 lg:hidden scroll-mt-24">{aiRecommendationCard}</div>}
