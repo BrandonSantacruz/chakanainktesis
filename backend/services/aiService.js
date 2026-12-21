@@ -1,13 +1,46 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { query } from '../config/db.js';
 
-const HF_MODEL = 'sentence-transformers/clip-ViT-B-32';
-const HF_API_URL = `https://router.huggingface.co/hf-inference/models/${HF_MODEL}`;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const AI_TIMEOUT_MS = 6000;
+const GEMINI_MODELS = [...new Set([
+    GEMINI_MODEL,
+    'gemini-3.8-flash',
+    'gemini-3-flash-preview',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite'
+])].filter((name) => /^gemini-3(?:[.-]|$)/.test(name));
 
-function generateContentWithTimeout(model, content, timeout = AI_TIMEOUT_MS) {
-    return model.generateContent(content, { timeout, signal: AbortSignal.timeout(timeout) });
+export async function generateWithFallback(content, generationConfig = {}, timeout = AI_TIMEOUT_MS) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error('Gemini no está configurado.');
+    const client = new GoogleGenerativeAI(apiKey);
+    const deadline = Date.now() + timeout;
+    let lastError;
+    for (const name of GEMINI_MODELS) {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const remaining = Math.min(name === 'gemini-3-flash-preview' ? 5500 : 2000, deadline - Date.now());
+            if (remaining <= 0) throw lastError || new Error('Tiempo de espera de Gemini agotado.');
+            try {
+                const model = client.getGenerativeModel({ model: name, generationConfig });
+                const result = await model.generateContent(content, {
+                    timeout: remaining, signal: AbortSignal.timeout(remaining)
+                });
+                return { result, model: name };
+            } catch (error) {
+                lastError = error;
+                const transient = [429, 503, 500, 502, 504].includes(error.status);
+                const timedOut = /abort|timeout|timed out/i.test(`${error.name} ${error.message}`);
+                if (!transient && !timedOut && error.status !== 404) throw error;
+                if (transient && attempt === 0 && deadline - Date.now() > 500) {
+                    await new Promise((resolve) => setTimeout(resolve, 200));
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+    throw lastError || new Error('No hay modelos Gemini 3.x disponibles.');
 }
 let aiCatalogCache = null;
 let aiCatalogCachePromise = null;
@@ -23,14 +56,8 @@ export async function warmAiCatalogCache() {
     return fetchActiveAiCatalog();
 }
 
-let embeddingModelWarmPromise = null;
 export function warmAiEmbeddingModel() {
-    if (embeddingModelWarmPromise) return embeddingModelWarmPromise;
-    if (!process.env.HUGGINGFACE_API_KEY) return Promise.resolve(null);
-    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL7sAAAAASUVORK5CYII=', 'base64');
-    embeddingModelWarmPromise = getEmbeddingFromHuggingFace({ imageBuffer: tinyPng })
-        .catch(() => null);
-    return embeddingModelWarmPromise;
+    return Promise.resolve(null);
 }
 
 // ==============================================================================
@@ -222,15 +249,6 @@ export async function validateWithGeminiGuardian({ zona_cuerpo, descripcion }) {
     }
 
     try {
-        const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({
-            model: GEMINI_MODEL,
-            generationConfig: {
-                responseMimeType: 'application/json',
-                temperature: 0.1
-            }
-        });
-
         const prompt = `Analyze: SelectedZone='${zoneInput}', DescriptionText='${textInput}'.
 Respond ONLY with a valid JSON using this exact structure:
 {
@@ -244,7 +262,7 @@ Strict Rules:
 2. Relevance Check: If DescriptionText is completely unrelated to tattoos or art (e.g. cooking recipes, shoes, programming code, buying cars), set "isValid": false and explain in Spanish in "errorMessage" that only tattoo quotes are supported.
 3. Zone-only / Normal: If valid and matches SelectedZone, set "isValid": true, "hasContradiction": false, "errorMessage": "".`;
 
-        const result = await generateContentWithTimeout(model, prompt, 2000);
+        const { result } = await generateWithFallback(prompt, { responseMimeType: 'application/json', temperature: 0.1 }, 8500);
         const responseText = result.response.text();
         const parsed = JSON.parse(responseText);
 
@@ -264,43 +282,8 @@ Strict Rules:
 // ==============================================================================
 
 export async function getEmbeddingFromHuggingFace({ text, imageUrl, imageBase64, imageBuffer, timeout = AI_TIMEOUT_MS }) {
-    const apiKey = process.env.HUGGINGFACE_API_KEY;
-    if (!apiKey || apiKey === 'hf_your_free_huggingface_api_token') return null;
-
-    try {
-        let binaryData = imageBuffer;
-        if (!binaryData && imageBase64) {
-            binaryData = Buffer.from(imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, ''), 'base64');
-        }
-        if (!binaryData && imageUrl) {
-            const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(timeout) });
-            if (!imageResponse.ok) return null;
-            binaryData = Buffer.from(await imageResponse.arrayBuffer());
-        }
-        if (!binaryData && text) {
-            return null;
-        }
-        if (!binaryData) return null;
-
-        const response = await fetch(HF_API_URL, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/octet-stream'
-            },
-            body: binaryData,
-            signal: AbortSignal.timeout(timeout)
-        });
-        if (!response.ok) return null;
-
-        const data = await response.json();
-        const embedding = Array.isArray(data?.[0]) ? data[0] : data;
-        return Array.isArray(embedding) && embedding.length && embedding.every(Number.isFinite)
-            ? embedding.map(Number)
-            : null;
-    } catch {
-        return null;
-    }
+    // Compatibility for callers of the retired provider. Gemini handles images in the recommendation flow.
+    return null;
 }
 
 // ==============================================================================
@@ -341,9 +324,6 @@ export async function generateGeminiAdvisory({ topMatch, tamano, zonaCuerpo, des
     }
 
     try {
-        const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
-
         const prompt = `Eres un asesor de Chakana Ink. Recomienda este tatuaje encontrado:
 - Estilo: ${topMatch.nombre_estilo}
 - Artista sugerido: ${topMatch.tatuador_nombre}
@@ -360,7 +340,7 @@ Tono profesional y artístico, máximo 3 líneas. No agregues saludos ni despedi
         const content = imageBase64
             ? [{ inlineData: { mimeType: imageBase64.match(/^data:(image\/[\w.+-]+);base64,/)?.[1] || 'image/jpeg', data: imageBase64.replace(/^data:image\/[\w.+-]+;base64,/, '') } }, { text: prompt }]
             : prompt;
-        const result = await generateContentWithTimeout(model, content);
+        const { result } = await generateWithFallback(content);
         const responseText = result.response.text()?.trim();
 
         if (responseText) {
@@ -561,16 +541,12 @@ async function selectRecommendationWithGemini({ catalog, zona, descripcion, tama
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return null;
 
-    const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
-        model: GEMINI_MODEL,
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
-    });
     const candidates = catalog.portfolio.map(({ embedding_vectorial, _embeddingVector, ...piece }) => piece);
     const prompt = `Eres asesor experto de Chakana Ink. Elige una obra EXISTENTE de la lista y devuelve solo JSON válido.
 Zona anatómica elegida: ${zona || 'no especificada'}
 Descripción exacta del cliente: ${descripcion || 'sin descripción'}
 Tamaño solicitado: ${tamano || 'sin especificar'}
-${preferredPiece ? `Coincidencia CLIP preferida: ${JSON.stringify({ id: preferredPiece.portafolio_id, titulo: preferredPiece.titulo, estilo: preferredPiece.nombre_estilo, artista: preferredPiece.tatuador_nombre })}` : ''}
+${preferredPiece ? `Referencia inicial del catálogo: ${JSON.stringify({ id: preferredPiece.portafolio_id, titulo: preferredPiece.titulo, estilo: preferredPiece.nombre_estilo, artista: preferredPiece.tatuador_nombre })}` : ''}
 Obras disponibles: ${JSON.stringify(candidates)}
 Artistas activos: ${JSON.stringify(catalog.artists)}
 Estilos activos: ${JSON.stringify(catalog.styles)}
@@ -588,8 +564,8 @@ JSON: {"obra_id":"id existente","justificacion":"línea 1\\nlínea 2\\nlínea 3\
             { text: prompt }
         ]
         : prompt;
-    const result = await generateContentWithTimeout(model, content, 3000);
-    return extractJson(result.response.text());
+    const { result, model } = await generateWithFallback(content, { responseMimeType: 'application/json', temperature: 0.2 }, 10000);
+    return { ...extractJson(result.response.text()), model };
 }
 
 function buildConversationalFallback({ piece, artist, style, zona, descripcion, tamano, hasImage }) {
@@ -651,10 +627,7 @@ export async function recommendStylesAndArtists({
         throw error;
     }
 
-    let imageVector = null;
-    if (activeImage) {
-        imageVector = await getEmbeddingFromHuggingFace({ imageBase64: activeImage, timeout: 2500 });
-    }
+    const imageVector = null;
 
     const zonePortfolio = filterCatalogByZone(catalog.portfolio, activeZona);
     if (activeZona && !zonePortfolio.length) {
@@ -765,8 +738,9 @@ export async function recommendStylesAndArtists({
         top_3_estilos: topStyles,
         obras_similares_tatuador: similarWorks,
         obras_zona: similarWorks,
-        modelo_ia: activeImage ? HF_MODEL : null,
-        motor_generativo: `google/${GEMINI_MODEL}`
+        modelo_ia: activeImage && geminiChoice?.model ? geminiChoice.model : null,
+        motor_generativo: geminiChoice?.model ? `google/${geminiChoice.model}` : 'catalogo-local',
+        modo_recomendacion: geminiChoice?.model ? 'gemini' : 'fallback'
     };
     return { success: true, ...data, justificacion: justification, data };
 }
