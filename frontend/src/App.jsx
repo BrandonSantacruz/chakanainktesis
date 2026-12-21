@@ -17,12 +17,36 @@ import { IntroSplash } from './components/IntroSplash.jsx';
 import { api } from './services/api.js';
 import { INITIAL_STYLES, INITIAL_ARTISTS, INITIAL_PORTFOLIO } from './data/initialData.js';
 
+const publicViews = ['inicio', 'portafolio', 'artistas', 'cotizar', 'rastreo'];
+
+function viewFromHash() {
+  const view = window.location.hash.slice(1);
+  return publicViews.includes(view) ? view : null;
+}
+
 export function App() {
-  const [introVisible, setIntroVisible] = useState(true);
+  const [introVisible, setIntroVisible] = useState(() => {
+    try { return !sessionStorage.getItem('chakana_entered'); } catch { return true; }
+  });
   const [staffSession, setStaffSession] = useState(() => {
     try { return JSON.parse(sessionStorage.getItem('chakana.staffSession') || 'null'); } catch { return null; }
   });
-  const [activeView, setActiveView] = useState(() => staffSession?.user?.rol === 'ADMIN' ? 'admin' : staffSession?.user?.rol === 'TATUADOR' ? 'tatuador' : 'inicio');
+  const [activeView, setActiveView] = useState(() => viewFromHash() || (staffSession?.user?.rol === 'ADMIN' ? 'admin' : staffSession?.user?.rol === 'TATUADOR' ? 'tatuador' : 'inicio'));
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const view = viewFromHash();
+      if (view) setActiveView(view);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (publicViews.includes(activeView) && window.location.hash !== `#${activeView}`) {
+      window.history.replaceState(null, '', `#${activeView}`);
+    }
+  }, [activeView]);
   const [staffLoginOpen, setStaffLoginOpen] = useState(false);
   const [styles, setStyles] = useState(INITIAL_STYLES);
   const [artists, setArtists] = useState(INITIAL_ARTISTS);
@@ -228,7 +252,9 @@ export function App() {
         }}
       />
 
-      {introVisible && <IntroSplash onEnter={() => setIntroVisible(false)} />}
+      {introVisible && <IntroSplash onEnter={() => {
+        setIntroVisible(false);
+      }} />}
 
     </div>
   );

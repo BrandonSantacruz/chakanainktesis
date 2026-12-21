@@ -5,6 +5,7 @@ export function IntroSplash({ onEnter }) {
 
   const enter = () => {
     if (leaving) return;
+    try { sessionStorage.setItem('chakana_entered', 'true'); } catch { /* El acceso funciona sin almacenamiento. */ }
     setLeaving(true);
     window.setTimeout(onEnter, 750);
   };
